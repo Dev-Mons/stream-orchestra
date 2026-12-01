@@ -11,7 +11,7 @@ using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.App.Views;
 
-public partial class StreamSlotView
+public partial class StreamSlotView : ISyncAudioSource
 {
     private static readonly JsonSerializerOptions SyncJsonOptions = new()
     {
@@ -32,10 +32,54 @@ public partial class StreamSlotView
     private bool _isSyncBadgePresentationEnabled;
     private string _syncBroadcasterName = "";
     private int _syncBroadcasterNameConfidence;
+    private readonly SoopMediaClockEstimator _soopMediaClock = new();
+    private TimelineObservation? _latestTimeline;
+    private bool _syncAudioCaptureEnabled;
+
+    public event Action<int, SyncAudioChunk>? SyncAudioChunkReceived;
 
     public SyncMemberSnapshot? LatestSyncSnapshot { get; private set; }
 
-    public TimelineObservation? LatestTimeline { get; private set; }
+    public TimelineObservation? LatestTimeline =>
+        _latestTimeline is { Source: SyncTimelineSource.SegmentWrappedAt } timeline &&
+        _soopMediaClock.MediaToUtcOffsetMs is { } offset
+            ? timeline with { MediaToUtcOffsetMs = offset, IsMediaOffsetPrecise = true }
+            : _latestTimeline;
+
+    public void SetSyncAudioCapture(bool enabled)
+    {
+        _syncAudioCaptureEnabled = enabled;
+        PostSyncAudioControl();
+    }
+
+    private void PostSyncAudioControl()
+    {
+        if (Browser.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        var json = JsonSerializer.Serialize(new
+        {
+            type = "stream-sync-audio-control",
+            enabled = _syncAudioCaptureEnabled
+        });
+        try
+        {
+            if (_syncCommandFrame is { } frame && frame.IsDestroyed() == 0)
+            {
+                frame.PostWebMessageAsJson(json);
+            }
+            else
+            {
+                Browser.CoreWebView2.PostWebMessageAsJson(json);
+            }
+        }
+        catch
+        {
+            // 페이지가 바뀌는 중이면 다음 상태 보고 때 다시 맞춘다.
+        }
+    }
 
     public string SyncDisplayName => _syncBroadcasterNameConfidence >= 2 &&
                                      _navigationService.IsMeaningfulDisplayName(_syncBroadcasterName)
@@ -71,7 +115,8 @@ public partial class StreamSlotView
         _syncCommandFrame = null;
         CompletePendingSyncCommands("navigation-reset");
         LatestSyncSnapshot = null;
-        LatestTimeline = null;
+        _latestTimeline = null;
+        _soopMediaClock.Reset();
         _syncBroadcasterName = "";
         _syncBroadcasterNameConfidence = 0;
     }
@@ -117,6 +162,12 @@ public partial class StreamSlotView
         if (message.Type.Equals("stream-sync-command-result", StringComparison.OrdinalIgnoreCase))
         {
             ReceiveSyncCommandResult(message);
+            return;
+        }
+
+        if (message.Type.Equals("stream-sync-audio", StringComparison.OrdinalIgnoreCase))
+        {
+            ReceiveSyncAudio(frame, message);
             return;
         }
 
@@ -170,6 +221,48 @@ public partial class StreamSlotView
         var key = frame?.FrameId ?? 0;
         _syncPlayerCandidates[key] = new SyncPlayerCandidate(frame, snapshot);
         SelectPrimarySyncCandidate();
+        if (!ReferenceEquals(frame, _syncCommandFrame) || !message.HasVideo)
+        {
+            return;
+        }
+
+        if (bufferedRanges.Count > 0 && !message.Seeking)
+        {
+            _soopMediaClock.ObserveBufferedEnd(bufferedRanges[^1].EndSeconds);
+        }
+
+        // 페이지가 새로 뜨면 캡처 상태가 사라지므로, 상태 보고와 원하는 상태가 다르면 다시 알려 준다.
+        if (message.AudioWanted != _syncAudioCaptureEnabled)
+        {
+            PostSyncAudioControl();
+        }
+    }
+
+    private void ReceiveSyncAudio(CoreWebView2Frame? frame, SyncStatusMessage message)
+    {
+        if (!_syncAudioCaptureEnabled || !ReferenceEquals(frame, _syncCommandFrame) ||
+            string.IsNullOrEmpty(message.AudioPcm))
+        {
+            return;
+        }
+
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(message.AudioPcm);
+        }
+        catch (FormatException)
+        {
+            return;
+        }
+
+        var samples = new short[bytes.Length / 2];
+        Buffer.BlockCopy(bytes, 0, samples, 0, samples.Length * 2);
+        SyncAudioChunkReceived?.Invoke(SlotId, new SyncAudioChunk(
+            message.AudioSequence,
+            message.AudioMediaTime,
+            message.AudioRate,
+            samples));
     }
 
     private void ReceiveSyncCommandResult(SyncStatusMessage message)
@@ -486,13 +579,14 @@ public partial class StreamSlotView
         };
         if (tracking.IsEstimatorEvidence)
         {
+            _soopMediaClock.ObservePlaylist(document);
             UpdateTimelineObservation(trackedObservation);
         }
     }
 
     private void UpdateTimelineObservation(TimelineObservation observation)
     {
-        var previous = LatestTimeline;
+        var previous = _latestTimeline;
         if (previous is not null &&
             !previous.PlaylistIdentityHash.Equals(observation.PlaylistIdentityHash, StringComparison.Ordinal))
         {
@@ -526,7 +620,7 @@ public partial class StreamSlotView
             }
         }
 
-        LatestTimeline = observation;
+        _latestTimeline = observation;
     }
 
     public async Task<SyncCommandResult> ExecuteSyncCommandAsync(SyncCommand command)
@@ -734,6 +828,109 @@ public partial class StreamSlotView
 
   window.__streamOrchestraSyncBridgeInstalled = true;
   const videoStates = new WeakMap();
+  const audioSampleRate = 8000;
+  const audioChunkSamples = 2000;
+  let audioWanted = false;
+  let audioCapture = null;
+
+  function stopAudioCapture() {
+    const capture = audioCapture;
+    audioCapture = null;
+    if (!capture) return;
+    try {
+      capture.processor.onaudioprocess = null;
+      capture.processor.disconnect();
+      capture.source.disconnect();
+      capture.context.close();
+    } catch {}
+  }
+
+  // 플레이어 소리를 8kHz 모노로 줄여 호스트로 보낸다. 재생에는 손대지 않고, 음소거·볼륨과도 무관하다.
+  // 각 덩어리에는 첫 표본이 재생된 미디어 시간을 붙여서, 배속이 바뀌어도 어느 장면의 소리인지 알 수 있게 한다.
+  function startAudioCapture(video) {
+    stopAudioCapture();
+    if (!video || typeof video.captureStream !== "function") return;
+    try {
+      const stream = video.captureStream();
+      if (!stream.getAudioTracks().length) return;
+      const context = new AudioContext({ latencyHint: "interactive" });
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 2, 1);
+      const silent = context.createGain();
+      silent.gain.value = 0;
+      source.connect(processor);
+      processor.connect(silent);
+      silent.connect(context.destination);
+      const capture = {
+        video, context, source, processor,
+        ratio: context.sampleRate / audioSampleRate,
+        phase: 0, sum: 0, count: 0, sequence: 0,
+        samples: new Int16Array(audioChunkSamples), filled: 0, mediaTime: 0, rate: 1
+      };
+      processor.onaudioprocess = event => {
+        if (audioCapture !== capture) return;
+        if (video.paused || video.seeking || video.readyState < 3) {
+          capture.filled = 0;
+          capture.phase = 0;
+          capture.sum = 0;
+          capture.count = 0;
+          return;
+        }
+        const input = event.inputBuffer;
+        const left = input.getChannelData(0);
+        const right = input.numberOfChannels > 1 ? input.getChannelData(1) : left;
+        const rate = video.playbackRate || 1;
+        // playbackTime은 표본 단위로 정확하고, 같은 순간에 읽은 두 시계로 미디어 시간에 옮긴다.
+        const firstMediaTime = video.currentTime +
+          (event.playbackTime - context.currentTime - left.length / context.sampleRate) * rate;
+        for (let index = 0; index < left.length; index += 1) {
+          capture.sum += (left[index] + right[index]) * 0.5;
+          capture.count += 1;
+          capture.phase += 1;
+          if (capture.phase < capture.ratio) continue;
+          capture.phase -= capture.ratio;
+          if (capture.filled === 0) {
+            capture.mediaTime = firstMediaTime + index / context.sampleRate * rate;
+            capture.rate = rate;
+          }
+          const value = Math.max(-1, Math.min(1, capture.sum / capture.count));
+          capture.samples[capture.filled] = Math.round(value * 32767);
+          capture.filled += 1;
+          capture.sum = 0;
+          capture.count = 0;
+          if (capture.filled < audioChunkSamples) continue;
+          const bytes = new Uint8Array(capture.samples.buffer);
+          let binary = "";
+          for (let offset = 0; offset < bytes.length; offset += 1) binary += String.fromCharCode(bytes[offset]);
+          window.chrome.webview.postMessage({
+            type: "stream-sync-audio",
+            audioSequence: capture.sequence,
+            audioMediaTime: capture.mediaTime,
+            audioRate: capture.rate,
+            audioPcm: btoa(binary)
+          });
+          capture.sequence += 1;
+          capture.filled = 0;
+        }
+      };
+      audioCapture = capture;
+      if (context.state === "suspended") context.resume().catch(() => {});
+    } catch {
+      stopAudioCapture();
+    }
+  }
+
+  function reconcileAudioCapture(video) {
+    if (!audioWanted || !video) {
+      stopAudioCapture();
+      return;
+    }
+    if (!audioCapture || audioCapture.video !== video || audioCapture.context.state === "closed") {
+      startAudioCapture(video);
+    } else if (audioCapture.context.state === "suspended") {
+      audioCapture.context.resume().catch(() => {});
+    }
+  }
 
   function stateFor(video) {
     let state = videoStates.get(video);
@@ -856,6 +1053,7 @@ public partial class StreamSlotView
     const video = sourceVideo || selectedVideo;
     const identity = broadcasterIdentity();
     attach(video);
+    if (eventKind === "sample") reconcileAudioCapture(video);
     if (!video) {
       window.chrome.webview.postMessage({
         type: "stream-sync-status",
@@ -908,6 +1106,7 @@ public partial class StreamSlotView
       frameAgeMilliseconds: frameMetadata ? frameAgeMilliseconds : null,
       expectedDisplayMonotonicMilliseconds: frameMetadata?.expectedDisplayTime ?? null,
       playerProgressHealthy,
+      audioWanted,
       width: video.clientWidth || video.videoWidth || 0,
       height: video.clientHeight || video.videoHeight || 0
     });
@@ -928,6 +1127,11 @@ public partial class StreamSlotView
 
   window.chrome.webview.addEventListener("message", event => {
     const message = event.data;
+    if (message && message.type === "stream-sync-audio-control") {
+      audioWanted = Boolean(message.enabled);
+      reconcileAudioCapture(primaryVideo());
+      return;
+    }
     if (!message || message.type !== "stream-sync-command") return;
     const video = primaryVideo();
     if (!video) {
@@ -1008,7 +1212,7 @@ public partial class StreamSlotView
     }
   });
 
-  setInterval(postStatus, 500);
+  setInterval(() => postStatus("sample"), 500);
   postStatus();
 })();
 """;
@@ -1088,6 +1292,16 @@ public partial class StreamSlotView
         public double? ExpectedDisplayMonotonicMilliseconds { get; init; }
 
         public bool PlayerProgressHealthy { get; init; } = true;
+
+        public bool AudioWanted { get; init; }
+
+        public long AudioSequence { get; init; }
+
+        public double AudioMediaTime { get; init; }
+
+        public double AudioRate { get; init; } = 1;
+
+        public string? AudioPcm { get; init; }
 
         public string? CommandId { get; init; }
 

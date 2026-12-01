@@ -9,6 +9,7 @@ namespace StreamOrchestra.App.Services;
 public sealed class HlsTimelineParser
 {
     private const string FirstTimestampPrefix = "#EXT-X-FIRST-SEGMENT-TIMESTAMP:";
+    private const string WrappedAtPrefix = "#CUSTOM-WRAPPED-AT:";
     private static readonly Regex ExplicitTimezonePattern = new(
         @"(?:[zZ]|[+-][0-9]{2}:[0-9]{2})\s*$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -97,6 +98,8 @@ public sealed class HlsTimelineParser
         string? pendingPdtText = null;
         DateTimeOffset? pendingPdtUtc = null;
         var pendingPdtHasTimezone = false;
+        DateTimeOffset? pendingWrappedAtUtc = null;
+        double? firstSegmentStreamTime = null;
         Dictionary<string, string>? pendingVariantAttributes = null;
 
         foreach (var line in lines.Skip(1))
@@ -147,7 +150,8 @@ public sealed class HlsTimelineParser
                         IsGap = pendingGap,
                         ProgramDateTimeText = pendingPdtText,
                         ProgramDateTimeUtc = pendingPdtUtc,
-                        ProgramDateTimeHasTimezone = pendingPdtHasTimezone
+                        ProgramDateTimeHasTimezone = pendingPdtHasTimezone,
+                        WrappedAtUtc = pendingWrappedAtUtc
                     };
                     ValidatePdtContinuity(segments.LastOrDefault(), segment, warnings);
                     segments.Add(segment);
@@ -159,7 +163,29 @@ public sealed class HlsTimelineParser
                 pendingPdtText = null;
                 pendingPdtUtc = null;
                 pendingPdtHasTimezone = false;
+                pendingWrappedAtUtc = null;
                 pendingParts.Clear();
+                continue;
+            }
+
+            if (line.StartsWith(WrappedAtPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var wrappedAtText = ValueAfterColon(line).Trim();
+                if (ExplicitTimezonePattern.IsMatch(wrappedAtText) &&
+                    DateTimeOffset.TryParse(
+                        wrappedAtText,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal,
+                        out var parsedWrappedAt))
+                {
+                    pendingWrappedAtUtc = parsedWrappedAt.ToUniversalTime();
+                }
+                else
+                {
+                    warnings.Add("malformed-vendor-timestamp");
+                    pendingWrappedAtUtc = null;
+                }
+
                 continue;
             }
 
@@ -329,6 +355,10 @@ public sealed class HlsTimelineParser
                 {
                     warnings.Add("malformed-vendor-timestamp");
                 }
+                else
+                {
+                    firstSegmentStreamTime = vendorValue / 10_000_000d;
+                }
 
                 privateExtensions.Add(new HlsPrivateExtension(
                     "ext-x-first-segment-timestamp",
@@ -435,6 +465,7 @@ public sealed class HlsTimelineParser
             Segments = segments.ToArray(),
             TrailingParts = pendingParts.ToArray(),
             PrivateExtensions = privateExtensions.ToArray(),
+            FirstSegmentStreamTimeSeconds = firstSegmentStreamTime,
             PreloadHints = preloadHints.ToArray(),
             RenditionReports = renditionReports.ToArray(),
             ServerControl = serverControl,
@@ -460,20 +491,16 @@ public sealed class HlsTimelineParser
 
         var tailDiscontinuity = document.TrailingParts.LastOrDefault()?.DiscontinuitySequence ??
                                 document.Segments[^1].DiscontinuitySequence;
-        var anchorIndex = -1;
-        for (var index = document.Segments.Count - 1; index >= 0; index--)
+        // 표준 PDT가 있으면 그것을 쓰고, 없을 때만 SOOP 전용 포장 시각으로 대신한다.
+        var anchorIndex = FindTailAnchor(
+            document,
+            tailDiscontinuity,
+            segment => segment.ProgramDateTimeUtc is not null && segment.ProgramDateTimeHasTimezone);
+        var source = SyncTimelineSource.ProgramDateTime;
+        if (anchorIndex < 0)
         {
-            var segment = document.Segments[index];
-            if (segment.DiscontinuitySequence != tailDiscontinuity)
-            {
-                break;
-            }
-
-            if (segment.ProgramDateTimeUtc is not null && segment.ProgramDateTimeHasTimezone)
-            {
-                anchorIndex = index;
-                break;
-            }
+            anchorIndex = FindTailAnchor(document, tailDiscontinuity, segment => segment.WrappedAtUtc is not null);
+            source = SyncTimelineSource.SegmentWrappedAt;
         }
 
         if (anchorIndex < 0)
@@ -481,19 +508,21 @@ public sealed class HlsTimelineParser
             return null;
         }
 
-        var anchor = document.Segments[anchorIndex];
-        var duration = document.Segments
-            .Skip(anchorIndex)
-            .Where(segment => segment.DiscontinuitySequence == tailDiscontinuity)
-            .Sum(segment => segment.DurationSeconds);
-        duration += document.TrailingParts
+        var trailingPartDuration = document.TrailingParts
             .Where(part => part.DiscontinuitySequence == tailDiscontinuity)
             .Sum(part => part.DurationSeconds);
         var durations = document.Segments.Select(segment => segment.DurationSeconds).ToArray();
+        var edgeUtc = source == SyncTimelineSource.SegmentWrappedAt
+            ? EstimateWrappedAtEdge(document, tailDiscontinuity, trailingPartDuration)
+            : document.Segments[anchorIndex].ProgramDateTimeUtc!.Value.AddSeconds(
+                trailingPartDuration + document.Segments
+                    .Skip(anchorIndex)
+                    .Where(segment => segment.DiscontinuitySequence == tailDiscontinuity)
+                    .Sum(segment => segment.DurationSeconds));
         return new TimelineObservation
         {
-            Source = SyncTimelineSource.ProgramDateTime,
-            EdgeUtc = anchor.ProgramDateTimeUtc!.Value.AddSeconds(duration),
+            Source = source,
+            EdgeUtc = edgeUtc,
             MediaToUtcOffsetMs = null,
             SegmentDurationSec = Median(durations),
             Confidence = 0.65,
@@ -503,6 +532,62 @@ public sealed class HlsTimelineParser
             RenditionKind = document.RenditionKind,
             ProgressKeyHash = progressKey.PersistenceHash
         };
+    }
+
+    /// <summary>
+    /// 포장 시각은 조각의 끝이고 조각마다 수백 ms씩 흔들린다. 그래서 끝 조각 하나만 믿지 않고,
+    /// 조각마다 "포장 시각 + 그 뒤 조각들의 길이"로 끝 시각을 따로 구한 뒤 가운데 값을 쓴다.
+    /// </summary>
+    private static DateTimeOffset EstimateWrappedAtEdge(
+        HlsPlaylistDocument document,
+        long tailDiscontinuity,
+        double trailingPartDuration)
+    {
+        var edges = new List<DateTimeOffset>();
+        var durationAfter = trailingPartDuration;
+        for (var index = document.Segments.Count - 1; index >= 0; index--)
+        {
+            var segment = document.Segments[index];
+            if (segment.DiscontinuitySequence != tailDiscontinuity)
+            {
+                break;
+            }
+
+            if (segment.WrappedAtUtc is { } wrappedAt)
+            {
+                edges.Add(wrappedAt.AddSeconds(durationAfter));
+            }
+
+            durationAfter += segment.DurationSeconds;
+        }
+
+        edges.Sort();
+        var middle = edges.Count / 2;
+        return edges.Count % 2 == 1
+            ? edges[middle]
+            : edges[middle - 1] + (edges[middle] - edges[middle - 1]) / 2;
+    }
+
+    private static int FindTailAnchor(
+        HlsPlaylistDocument document,
+        long tailDiscontinuity,
+        Func<HlsSegment, bool> hasClock)
+    {
+        for (var index = document.Segments.Count - 1; index >= 0; index--)
+        {
+            var segment = document.Segments[index];
+            if (segment.DiscontinuitySequence != tailDiscontinuity)
+            {
+                break;
+            }
+
+            if (hasClock(segment))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private HlsProgressKey? CreateProgressKey(HlsPlaylistDocument document)

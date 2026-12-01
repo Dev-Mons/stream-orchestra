@@ -516,6 +516,14 @@
                                FontSize="10"
                                Text="라이브 엣지 기준 자동 보정 · 수동 지연은 즉시 위치 이동"
                                TextWrapping="Wrap" />
+                    <CheckBox x:Name="SyncAudioAlignmentCheckBox"
+                              Margin="0,8,0,0"
+                              Foreground="#C7D0DA"
+                              FontSize="11"
+                              IsChecked="True"
+                              Content="같은 소리가 들리면 소리로 정밀 보정"
+                              ToolTip="같은 경기·같은 게임처럼 공통 소리가 있는 방송끼리 수십 ms 단위로 맞춥니다. 엉뚱하게 맞춰지면 끄세요."
+                              Click="SyncAudioAlignmentCheckBox_Click" />
 
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>

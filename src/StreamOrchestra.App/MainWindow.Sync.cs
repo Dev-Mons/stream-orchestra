@@ -124,6 +124,12 @@ public partial class MainWindow
         RefreshSyncUi(rebuildLists: true);
     }
 
+    private void SyncAudioAlignmentCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        _syncCoordinator?.SetAudioAlignmentEnabled(SyncAudioAlignmentCheckBox.IsChecked == true);
+        RefreshSyncUi(rebuildLists: true);
+    }
+
     private void SyncMinimumSafetySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_isRefreshingSyncUi || SyncMinimumSafetyText is null)
@@ -477,6 +483,7 @@ public partial class MainWindow
         return source switch
         {
             SyncTimelineSource.ProgramDateTime => "플랫폼 HLS 시각",
+            SyncTimelineSource.SegmentWrappedAt => "SOOP 서버 시각",
             SyncTimelineSource.LiveEdgeEstimate => "라이브 엣지 추정",
             _ => "시간축 대기"
         };
