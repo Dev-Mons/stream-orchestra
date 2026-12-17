@@ -16,7 +16,9 @@ public enum ShortcutAction
     ToggleExplorer,
 
     /// <summary>모든 화면의 볼륨을 0%로 내림(단발성).</summary>
-    MuteAll
+    MuteAll,
+
+    SyncMode
 }
 
 /// <summary>
@@ -33,8 +35,8 @@ public sealed class ShortcutKey
         new() { VirtualKey = virtualKey, Name = name };
 }
 
-/// <summary>각 화면 조작 동작에 어떤 키를 매핑할지 정의한다. 세 동작은 서로 다른 키를 가져야 한다(순열).</summary>
-public sealed class ShortcutSettings
+/// <summary>각 화면 조작 동작에 어떤 키를 매핑할지 정의한다. 모든 동작은 서로 다른 키를 가져야 한다(순열).</summary>
+public sealed record ShortcutSettings
 {
     // Win32 가상 키 코드 기본값: Ctrl=0x11, Shift=0x10, Alt=0x12.
     public ShortcutKey RemoveKey { get; init; } = ShortcutKey.Create(0x11, "Ctrl");
@@ -49,6 +51,8 @@ public sealed class ShortcutSettings
     // 전체 볼륨 0% 기본값: M(0x4D).
     public ShortcutKey MuteAllKey { get; init; } = ShortcutKey.Create(0x4D, "M");
 
+    public ShortcutKey SyncModeKey { get; init; } = ShortcutKey.Create(0x53, "S");
+
     /// <summary>지정한 동작에 매핑된 키를 돌려준다.</summary>
     public ShortcutKey GetKey(ShortcutAction action) => action switch
     {
@@ -57,6 +61,7 @@ public sealed class ShortcutSettings
         ShortcutAction.Switch => SwitchKey,
         ShortcutAction.ToggleExplorer => ToggleExplorerKey,
         ShortcutAction.MuteAll => MuteAllKey,
+        ShortcutAction.SyncMode => SyncModeKey,
         _ => RemoveKey
     };
 
@@ -93,10 +98,10 @@ public sealed class ShortcutSettings
             return ShortcutAction.MuteAll;
         }
 
-        return null;
+        return SyncModeKey.VirtualKey == virtualKey ? ShortcutAction.SyncMode : null;
     }
 
-    /// <summary>세 동작이 서로 다른(0·ESC가 아닌) 키를 가지는 유효한 순열인지 검사한다.</summary>
+    /// <summary>모든 동작이 서로 다른(0·ESC가 아닌) 키를 가지는 유효한 순열인지 검사한다.</summary>
     public bool IsValidPermutation()
     {
         int[] keys =
@@ -105,7 +110,8 @@ public sealed class ShortcutSettings
             SwapKey.VirtualKey,
             SwitchKey.VirtualKey,
             ToggleExplorerKey.VirtualKey,
-            MuteAllKey.VirtualKey
+            MuteAllKey.VirtualKey,
+            SyncModeKey.VirtualKey
         ];
 
         if (keys.Any(virtualKey => virtualKey == 0 || virtualKey == VkEscape))
@@ -118,11 +124,12 @@ public sealed class ShortcutSettings
 
     public ShortcutSettings With(ShortcutAction action, ShortcutKey key) => action switch
     {
-        ShortcutAction.Remove => new ShortcutSettings { RemoveKey = key, SwapKey = SwapKey, SwitchKey = SwitchKey, ToggleExplorerKey = ToggleExplorerKey, MuteAllKey = MuteAllKey },
-        ShortcutAction.Swap => new ShortcutSettings { RemoveKey = RemoveKey, SwapKey = key, SwitchKey = SwitchKey, ToggleExplorerKey = ToggleExplorerKey, MuteAllKey = MuteAllKey },
-        ShortcutAction.Switch => new ShortcutSettings { RemoveKey = RemoveKey, SwapKey = SwapKey, SwitchKey = key, ToggleExplorerKey = ToggleExplorerKey, MuteAllKey = MuteAllKey },
-        ShortcutAction.ToggleExplorer => new ShortcutSettings { RemoveKey = RemoveKey, SwapKey = SwapKey, SwitchKey = SwitchKey, ToggleExplorerKey = key, MuteAllKey = MuteAllKey },
-        ShortcutAction.MuteAll => new ShortcutSettings { RemoveKey = RemoveKey, SwapKey = SwapKey, SwitchKey = SwitchKey, ToggleExplorerKey = ToggleExplorerKey, MuteAllKey = key },
+        ShortcutAction.Remove => this with { RemoveKey = key },
+        ShortcutAction.Swap => this with { SwapKey = key },
+        ShortcutAction.Switch => this with { SwitchKey = key },
+        ShortcutAction.ToggleExplorer => this with { ToggleExplorerKey = key },
+        ShortcutAction.MuteAll => this with { MuteAllKey = key },
+        ShortcutAction.SyncMode => this with { SyncModeKey = key },
         _ => this
     };
 

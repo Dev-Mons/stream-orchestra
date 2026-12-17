@@ -1059,7 +1059,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void SlotBorder_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (e.Delta == 0)
+        if (IsOverSyncControls || e.Delta == 0)
         {
             return;
         }
@@ -1119,7 +1119,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void ShowVolumeIndicator(int volumePercent)
     {
-        VolumeIndicatorTextBlock.Text = $"볼륨 {volumePercent}%";
+        ShowIndicator($"볼륨 {volumePercent}%");
+    }
+
+    private void ShowIndicator(string text)
+    {
+        VolumeIndicatorTextBlock.Text = text;
         VolumeIndicatorPopup.IsOpen = true;
         RefreshCenteredPopupPlacement(VolumeIndicatorPopup, ref _lastVolumePopupAnchor, forceRefresh: true);
         QueueRefreshOpenOverlayPlacement();
@@ -1290,6 +1295,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void SlotBorder_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        UpdateSyncControlWidth();
         RefreshOpenOverlayPlacement(force: false);
         if (!_isInitialized || !IsSoopUrl(CurrentUrl))
         {
@@ -1793,7 +1799,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
   };
 
   document.addEventListener("keydown", event => {
-    if (isEditableTarget()) {
+    if (isEditableTarget() && event.key !== "Escape") {
       return;
     }
 

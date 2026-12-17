@@ -195,7 +195,8 @@ public sealed class PresetStorageServiceTests : IDisposable
             {
                 RemoveKey = ShortcutKey.Create(0x12, "Alt"),
                 SwapKey = ShortcutKey.Create(0x41, "A"),
-                SwitchKey = ShortcutKey.Create(0x70, "F1")
+                SwitchKey = ShortcutKey.Create(0x70, "F1"),
+                SyncModeKey = ShortcutKey.Create(0x58, "X")
             }
         };
 
@@ -208,12 +209,33 @@ public sealed class PresetStorageServiceTests : IDisposable
         Assert.Equal(0x70, loadedAppState.Shortcuts.SwitchKey.VirtualKey);
         Assert.Equal("A", loadedAppState.Shortcuts.SwapKey.Name);
         Assert.Equal("F1", loadedAppState.Shortcuts.SwitchKey.Name);
+        Assert.Equal(0x58, loadedAppState.Shortcuts.SyncModeKey.VirtualKey);
         // 사이드바 토글 키는 지정하지 않았으므로 기본값 Tab(0x09)을 유지한다.
         Assert.Equal(0x09, loadedAppState.Shortcuts.ToggleExplorerKey.VirtualKey);
         // 가상 키 코드와 표시 이름이 함께 저장된다.
         var json = File.ReadAllText(service.AppStateFilePath);
         Assert.Contains("\"virtualKey\": 65", json);
         Assert.Contains("\"name\": \"A\"", json);
+    }
+
+    [Theory]
+    [InlineData(65, "A", "S")]
+    [InlineData(83, "S", "T")]
+    public void LoadAppState_PreservesLegacyShortcutWhenAddingSyncMode(int key, string name, string expected)
+    {
+        var service = new PresetStorageService(_dataFolder);
+        File.WriteAllText(service.AppStateFilePath, $$"""
+            {
+              "shortcuts": {
+                "removeKey": { "virtualKey": {{key}}, "name": "{{name}}" }
+              }
+            }
+            """);
+
+        var shortcuts = service.LoadAppState()!.Shortcuts;
+        Assert.True(shortcuts.IsValidPermutation());
+        Assert.Equal(key, shortcuts.RemoveKey.VirtualKey);
+        Assert.Equal(expected, shortcuts.SyncModeKey.Name);
     }
 
     [Fact]

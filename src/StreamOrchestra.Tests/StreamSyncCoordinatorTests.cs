@@ -462,6 +462,31 @@ public sealed class StreamSyncCoordinatorTests
     }
 
     [Fact]
+    public async Task HiddenMemberCleanup_PreservesEditableMembersAndTheirPresetDelays()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var targets = Enumerable.Range(1, 16).Select(id => CreateTarget(id, now, 197)).ToArray();
+        var coordinator = new StreamSyncCoordinator(targets);
+        foreach (var target in targets)
+        {
+            coordinator.AddMember(target.SlotId);
+        }
+
+        coordinator.SetManualDelay(2, -300);
+        targets[3].Url = "https://example.com/";
+        // The layout shows four slots, but only the first three have SOOP controls.
+        int[] editable = [1, 2, 3];
+        var hidden = coordinator.CreateViewState().GetHiddenMemberIds(editable);
+        Assert.Equal(Enumerable.Range(4, 13), hidden);
+        await Task.WhenAll(hidden.Select(coordinator.RemoveMemberAsync));
+
+        Assert.Empty(coordinator.CreateViewState().GetHiddenMemberIds(editable));
+        var preset = coordinator.CapturePreset();
+        Assert.Equal(editable, preset.Members.Select(member => member.SlotId));
+        Assert.Equal(-300, preset.Members.Single(member => member.SlotId == 2).ManualDelayMs);
+    }
+
+    [Fact]
     public async Task Tick_CoordinatesSixteenMembersWithinTenMillisecondsOnAverage()
     {
         var now = DateTimeOffset.UtcNow;

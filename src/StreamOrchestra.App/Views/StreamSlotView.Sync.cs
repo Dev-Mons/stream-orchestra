@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -28,8 +29,9 @@ public partial class StreamSlotView
     private int _syncNavigationGeneration;
     private CoreWebView2Frame? _syncCommandFrame;
     private Point? _lastSyncPopupAnchor;
-    private SyncBadgeState? _lastSyncBadgeState;
-    private bool _isSyncBadgePresentationEnabled;
+    private SyncGroupViewState? _syncGroup;
+    private SyncMemberViewState? _syncMember;
+    private Brush? _originalSlotBrush;
     private string _syncBroadcasterName = "";
     private int _syncBroadcasterNameConfidence;
 
@@ -603,6 +605,11 @@ public partial class StreamSlotView
         };
     }
 
+    public event Action<StreamSlotView, bool>? SyncMembershipRequested;
+    public event Action<int, int>? SyncDelayRequested;
+
+    public bool IsOverSyncControls => SyncStatusPopup.IsOpen && SyncStatusBorder.IsMouseOver;
+
     public void SetSyncBadge(SyncBadgeState state)
     {
         if (!Dispatcher.CheckAccess())
@@ -611,46 +618,164 @@ public partial class StreamSlotView
             return;
         }
 
-        if (!state.IsVisible)
+        if (state.IsVisible && _syncMember is not null)
+        {
+            UpdateSyncStatus(state.RuntimeState, _syncMember);
+        }
+    }
+
+    public bool CanShowSyncControls => IsVisible && IsSoopUrl(CurrentUrl);
+
+    public void UpdateSyncControls(SyncGroupViewState? group)
+    {
+        _syncGroup = group;
+        var show = group is not null && CanShowSyncControls;
+        _syncMember = show ? _syncGroup?.Members.FirstOrDefault(member => member.SlotId == SlotId) : null;
+        if (_syncMember is null && _originalSlotBrush is not null)
+        {
+            SlotBorder.BorderBrush = _originalSlotBrush;
+            _originalSlotBrush = null;
+        }
+
+        if (!show || _syncGroup is null)
         {
             SyncStatusPopup.IsOpen = false;
             _lastSyncPopupAnchor = null;
-            _lastSyncBadgeState = null;
             return;
         }
 
-        if (_lastSyncBadgeState is { } previous &&
-            previous.RuntimeState == state.RuntimeState &&
-            previous.TimelineSource == state.TimelineSource &&
-            previous.Text.Equals(state.Text, StringComparison.Ordinal) &&
-            SyncStatusPopup.IsOpen)
+        SyncStreamName.Text = SyncDisplayName;
+        SyncAddButton.Visibility = _syncMember is null ? Visibility.Visible : Visibility.Collapsed;
+        SyncAddButton.IsEnabled = _syncGroup.Members.Count < SlotProfileGroupMapping.MaxSlotCount;
+        SyncStatusPanel.Visibility = SyncDelayControls.Visibility =
+            _syncMember is null ? Visibility.Collapsed : Visibility.Visible;
+        SyncStatusBorder.ToolTip = null;
+        if (_syncMember is { } member)
+        {
+            UpdateSyncStatus(_syncGroup.RuntimeState, member);
+            SyncStatusBorder.ToolTip = $"{SyncDisplayName} · {FormatTimelineSource(member.TimelineSource)} · " +
+                                       $"버퍼 {FormatNullableSeconds(member.BufferSec)} · 오차 {FormatError(member.ErrorMs)}";
+            if (!SyncDelayInput.IsKeyboardFocusWithin)
+            {
+                SyncDelayInput.Text = FormatDelay(member.ManualDelayMs);
+            }
+        }
+
+        UpdateSyncControlWidth();
+        if (!SyncStatusPopup.IsOpen)
+        {
+            SyncStatusPopup.IsOpen = true;
+            RefreshSyncBadgePlacement(forceRefresh: true);
+            QueueSyncBadgeZOrderCorrection();
+            QueueRefreshOpenOverlayPlacement();
+        }
+    }
+
+    private void UpdateSyncControlWidth()
+    {
+        if (_syncGroup is null)
         {
             return;
         }
 
-        _lastSyncBadgeState = state;
-        SyncStatusTextBlock.Text = state.Text;
-        var color = state.RuntimeState switch
+        SyncStatusBorder.MaxWidth = Math.Max(0, SlotBorder.ActualWidth - 16);
+        SyncStatusBorder.Width = Math.Min(326, SyncStatusBorder.MaxWidth);
+    }
+
+    private void UpdateSyncStatus(SyncRuntimeState state, SyncMemberViewState member)
+    {
+        var (text, brush) = state switch
         {
-            SyncRuntimeState.Running => Color.FromRgb(31, 122, 78),
-            SyncRuntimeState.Recovering => Color.FromRgb(180, 58, 58),
-            SyncRuntimeState.Preparing or SyncRuntimeState.Waiting or SyncRuntimeState.Degraded =>
-                Color.FromRgb(154, 105, 24),
-            _ => Color.FromRgb(62, 73, 86)
+            SyncRuntimeState.Stopped => ("정지", Brushes.DeepSkyBlue),
+            SyncRuntimeState.Recovering => ("복구", Brushes.Salmon),
+            _ when !member.IsReady || member.IsTemporarilyExcluded => ("대기", Brushes.Gold),
+            _ when member.TimelineSource == SyncTimelineSource.LiveEdgeEstimate => ("추정", Brushes.Gold),
+            SyncRuntimeState.Running or SyncRuntimeState.Degraded => ("정상", Brushes.MediumSpringGreen),
+            _ => ("대기", Brushes.Gold)
         };
-        SyncStatusBorder.Background = new SolidColorBrush(Color.FromArgb(225, color.R, color.G, color.B));
-        SyncStatusBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(180, 226, 232, 240));
-        if (!_isSyncBadgePresentationEnabled)
+        _originalSlotBrush ??= SlotBorder.BorderBrush;
+        SlotBorder.BorderBrush = SyncMemberDot.Fill = SyncStatusTextBlock.Foreground = brush;
+        SyncStatusTextBlock.Text = text;
+    }
+
+    private void SyncAddButton_Click(object sender, RoutedEventArgs e) => SyncMembershipRequested?.Invoke(this, true);
+
+    private void SyncRemove_Click(object sender, RoutedEventArgs e) => SyncMembershipRequested?.Invoke(this, false);
+
+    private void SyncReset_Click(object sender, RoutedEventArgs e) => ApplySyncDelay(0);
+
+    private void SyncStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (_syncMember is not null && sender is FrameworkElement { Tag: string tag } && int.TryParse(tag, out var step))
         {
-            SyncStatusPopup.IsOpen = false;
-            _lastSyncPopupAnchor = null;
+            ApplySyncDelay(_syncMember.ManualDelayMs + step);
+        }
+    }
+
+    private void SyncControls_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_syncMember is null || e.Delta == 0)
+        {
             return;
         }
 
-        SyncStatusPopup.IsOpen = true;
-        RefreshSyncBadgePlacement(forceRefresh: true);
-        QueueSyncBadgeZOrderCorrection();
-        QueueRefreshOpenOverlayPlacement();
+        e.Handled = true;
+        var input = SyncDelayInput.IsKeyboardFocusWithin ? SyncDelayInput.Text : null;
+        var delay = ApplySyncDelay(GetWheelDelay(_syncMember.ManualDelayMs, input, e.Delta,
+            Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)));
+        ShowIndicator($"{delay / 1000d:+0.0;-0.0;0.0}초");
+    }
+
+    private static int GetWheelDelay(int currentDelay, string? input, int delta, bool shift)
+    {
+        var baseline = ParseSyncDelay(input) ?? currentDelay;
+        return baseline + Math.Sign(delta) * (shift ? 500 : 100);
+    }
+
+    private void SyncDelayInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            Keyboard.ClearFocus();
+        }
+    }
+
+    private void SyncDelayInput_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_syncMember is null)
+        {
+            return;
+        }
+
+        ApplySyncDelay(ParseSyncDelay(SyncDelayInput.Text) ?? _syncMember.ManualDelayMs);
+    }
+
+    private static int? ParseSyncDelay(string? input)
+    {
+        if ((double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out var seconds) ||
+             double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds)) &&
+            double.IsFinite(seconds))
+        {
+            return (int)Math.Round(Math.Clamp(seconds, -60, 60) * 10) * 100;
+        }
+
+        return null;
+    }
+
+    private static string FormatDelay(int milliseconds) => (milliseconds / 1000d).ToString("0.0", CultureInfo.InvariantCulture);
+
+    private int ApplySyncDelay(int milliseconds)
+    {
+        const int limit = SyncPresetNormalizationService.MaximumManualDelayMs;
+        var delay = Math.Clamp(milliseconds, -limit, limit);
+        SyncDelayInput.Text = FormatDelay(delay);
+        if (_syncMember is not null && delay != _syncMember.ManualDelayMs)
+        {
+            SyncDelayRequested?.Invoke(SlotId, delay);
+        }
+
+        return delay;
     }
 
     private void QueueSyncBadgeZOrderCorrection()
@@ -666,28 +791,6 @@ public partial class StreamSlotView
             DispatcherPriority.ApplicationIdle);
     }
 
-    public void SetSyncBadgePresentationEnabled(bool isEnabled)
-    {
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.Invoke(() => SetSyncBadgePresentationEnabled(isEnabled));
-            return;
-        }
-
-        _isSyncBadgePresentationEnabled = isEnabled;
-        if (!isEnabled)
-        {
-            SyncStatusPopup.IsOpen = false;
-            _lastSyncPopupAnchor = null;
-            return;
-        }
-
-        if (_lastSyncBadgeState is { IsVisible: true } state)
-        {
-            SetSyncBadge(state);
-        }
-    }
-
     private void RefreshSyncBadgePlacement(bool forceRefresh)
     {
         if (!IsLoaded || !SyncStatusPopup.IsOpen)
@@ -695,7 +798,7 @@ public partial class StreamSlotView
             return;
         }
 
-        var anchor = GetSlotScreenPoint(12, 12);
+        var anchor = GetSlotScreenPoint(8, 8);
         if (!forceRefresh && !HasPointChanged(_lastSyncPopupAnchor, anchor))
         {
             return;
@@ -706,6 +809,21 @@ public partial class StreamSlotView
         SetPopupScreenPosition(SyncStatusPopup, anchor);
         SetPopupNotTopmost(SyncStatusPopup);
     }
+
+    private static string FormatTimelineSource(SyncTimelineSource source)
+    {
+        return source switch
+        {
+            SyncTimelineSource.ProgramDateTime => "플랫폼 HLS 시각",
+            SyncTimelineSource.LiveEdgeEstimate => "라이브 엣지 추정",
+            _ => "시간축 대기"
+        };
+    }
+
+    private static string FormatNullableSeconds(double? seconds) => seconds is null ? "--" : $"{seconds:0.00}초";
+
+    private static string FormatError(double? errorMs) =>
+        errorMs is null ? "--" : $"{errorMs.Value / 1000:+0.00;-0.00;0.00}초";
 
     private static bool IsTrustedSoopSource(string? source)
     {

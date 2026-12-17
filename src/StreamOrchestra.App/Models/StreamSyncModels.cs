@@ -233,4 +233,8 @@ public sealed record SyncGroupViewState(
     int EffectiveSafetyDelayMs,
     int ReadyMemberCount,
     IReadOnlyList<SyncMemberViewState> Members,
-    string Notice);
+    string Notice)
+{
+    public int[] GetHiddenMemberIds(IEnumerable<int> editableSlotIds) =>
+        Members.Select(member => member.SlotId).Except(editableSlotIds).ToArray();
+}

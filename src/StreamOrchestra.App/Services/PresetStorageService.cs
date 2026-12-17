@@ -129,7 +129,6 @@ public sealed class PresetStorageService
         };
     }
 
-    // 세 동작이 서로 다른(0·ESC가 아닌) 키를 가지지 않으면(손상·중복) 기본 매핑(Ctrl/Shift/Alt)으로 되돌린다.
     private static ShortcutSettings NormalizeShortcuts(ShortcutSettings? shortcuts)
     {
         if (shortcuts is null)
@@ -143,8 +142,17 @@ public sealed class PresetStorageService
             SwapKey = NormalizeShortcutKey(shortcuts.SwapKey),
             SwitchKey = NormalizeShortcutKey(shortcuts.SwitchKey),
             ToggleExplorerKey = NormalizeShortcutKey(shortcuts.ToggleExplorerKey),
-            MuteAllKey = NormalizeShortcutKey(shortcuts.MuteAllKey)
+            MuteAllKey = NormalizeShortcutKey(shortcuts.MuteAllKey),
+            SyncModeKey = NormalizeShortcutKey(shortcuts.SyncModeKey)
         };
+
+        // Older settings may already use S for another action. Preserve those bindings.
+        if (normalized.GetAction(normalized.SyncModeKey.VirtualKey) != ShortcutAction.SyncMode ||
+            normalized.SyncModeKey.VirtualKey == ShortcutSettings.VkEscape)
+        {
+            var available = "STYUIO".First(key => normalized.GetAction(key) is null);
+            normalized = normalized.With(ShortcutAction.SyncMode, ShortcutKey.Create(available, available.ToString()));
+        }
 
         return normalized.IsValidPermutation() ? normalized : new ShortcutSettings();
     }

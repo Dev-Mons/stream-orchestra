@@ -21,6 +21,7 @@ public partial class ShortcutSettingsDialog : Window
             [ShortcutAction.Swap] = SwapKeyButton,
             [ShortcutAction.Switch] = SwitchKeyButton,
             [ShortcutAction.ToggleExplorer] = SidebarKeyButton,
+            [ShortcutAction.SyncMode] = SyncModeKeyButton,
             [ShortcutAction.MuteAll] = MuteAllKeyButton
         };
 
@@ -165,6 +166,7 @@ public partial class ShortcutSettingsDialog : Window
         ShortcutAction.Swap => "화면 교체",
         ShortcutAction.Switch => "레이아웃 전환",
         ShortcutAction.ToggleExplorer => "사이드바 열기/닫기",
+        ShortcutAction.SyncMode => "싱크 편집 모드",
         ShortcutAction.MuteAll => "전체 볼륨 0%",
         _ => action.ToString()
     };

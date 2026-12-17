@@ -27,13 +27,13 @@ public sealed class StreamSlotViewLayoutTests
             element.Attributes().Any(attribute =>
                 attribute.Name.LocalName == "Name" &&
                 attribute.Value is "SlotChrome" or "ControlBar" or "SlotUrlEditor" or "SlotTitleTextBlock" or "GroupTextBlock" or "MuteButton" or "MenuButton"));
-        Assert.Empty(document
-            .Descendants()
-            .Where(element => element.Name.LocalName is "TextBox" or "ContextMenu" or "MenuItem"));
-        // Ctrl 제거 버튼(RemoveSlotButton)을 제외하면 슬롯 내부에 다른 Button은 없다.
+        var syncPopup = FindElementByName(document, "SyncStatusPopup");
         Assert.DoesNotContain(document.Descendants(), element =>
-            element.Name.LocalName == "Button" &&
-            GetAttribute(element, "Name") != "RemoveSlotButton");
+            element.Name.LocalName is "ContextMenu" or "MenuItem");
+        Assert.DoesNotContain(document.Descendants(), element =>
+            element.Name.LocalName is "Button" or "TextBox" &&
+            GetAttribute(element, "Name") != "RemoveSlotButton" &&
+            !element.Ancestors().Contains(syncPopup));
     }
 
     [Fact]

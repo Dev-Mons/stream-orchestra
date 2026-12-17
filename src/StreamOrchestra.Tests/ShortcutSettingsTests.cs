@@ -35,6 +35,7 @@ public sealed class ShortcutSettingsTests
     [InlineData(ShortcutAction.Switch, VkMenu)]
     [InlineData(ShortcutAction.ToggleExplorer, VkTab)]
     [InlineData(ShortcutAction.MuteAll, VkM)]
+    [InlineData(ShortcutAction.SyncMode, 0x53)]
     public void GetKey_ReturnsMappedKeyForAction(ShortcutAction action, int expectedVirtualKey)
     {
         Assert.Equal(expectedVirtualKey, new ShortcutSettings().GetKey(action).VirtualKey);
@@ -46,9 +47,23 @@ public sealed class ShortcutSettingsTests
     [InlineData(VkMenu, ShortcutAction.Switch)]
     [InlineData(VkTab, ShortcutAction.ToggleExplorer)]
     [InlineData(VkM, ShortcutAction.MuteAll)]
+    [InlineData(0x53, ShortcutAction.SyncMode)]
     public void GetAction_ReturnsMappedActionForVirtualKey(int virtualKey, ShortcutAction expected)
     {
         Assert.Equal(expected, new ShortcutSettings().GetAction(virtualKey));
+    }
+
+    [Fact]
+    public void SyncMode_CanExchangeKeysWithExistingAction()
+    {
+        var original = new ShortcutSettings();
+        var conflict = original.With(ShortcutAction.SyncMode, original.MuteAllKey);
+        Assert.False(conflict.IsValidPermutation());
+
+        var exchanged = conflict.With(ShortcutAction.MuteAll, original.SyncModeKey);
+        Assert.True(exchanged.IsValidPermutation());
+        Assert.Equal(ShortcutAction.SyncMode, exchanged.GetAction(VkM));
+        Assert.Equal(ShortcutAction.MuteAll, exchanged.GetAction(0x53));
     }
 
     [Fact]

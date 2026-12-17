@@ -63,22 +63,51 @@
             </primitives:Popup>
             <primitives:Popup x:Name="SyncStatusPopup"
                               PlacementTarget="{Binding ElementName=SlotBorder}"
-                              Placement="Relative"
-                              IsOpen="False"
-                              AllowsTransparency="True"
-                              IsHitTestVisible="False"
-                              Focusable="False">
-                <Border x:Name="SyncStatusBorder"
-                        Background="#D9233040"
-                        BorderBrush="#805E7187"
-                        BorderThickness="1"
-                        Padding="8,5"
-                        CornerRadius="6">
-                    <TextBlock x:Name="SyncStatusTextBlock"
-                               Text="SYNC · 방송명"
-                               Foreground="#F3F6FA"
-                               FontSize="11"
-                               FontWeight="SemiBold" />
+                              Placement="Relative" HorizontalOffset="8" VerticalOffset="8"
+                              AllowsTransparency="True" StaysOpen="True" IsHitTestVisible="True">
+                <Border x:Name="SyncStatusBorder" Background="#E6101823" BorderBrush="#805E7187"
+                        BorderThickness="1" Padding="6,4" CornerRadius="7"
+                        PreviewMouseWheel="SyncControls_PreviewMouseWheel">
+                    <Border.Resources>
+                        <Style TargetType="Button">
+                            <Setter Property="Height" Value="25" />
+                            <Setter Property="MinWidth" Value="26" />
+                            <Setter Property="Margin" Value="1,0" />
+                            <Setter Property="Padding" Value="5,0" />
+                            <Setter Property="Background" Value="#263748" />
+                            <Setter Property="BorderBrush" Value="#465B70" />
+                            <Setter Property="Foreground" Value="#F3F6FA" />
+                            <Setter Property="FontSize" Value="12" />
+                            <Setter Property="Cursor" Value="Hand" />
+                        </Style>
+                    </Border.Resources>
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="SyncAddButton" DockPanel.Dock="Right" Content="+ 싱크 추가"
+                                    Background="#215C96" Click="SyncAddButton_Click" />
+                            <StackPanel x:Name="SyncStatusPanel" Orientation="Horizontal" Margin="2,0,7,0">
+                                <Ellipse x:Name="SyncMemberDot" Width="7" Height="7" Margin="0,0,4,0" />
+                                <TextBlock x:Name="SyncStatusTextBlock" FontSize="11" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock x:Name="SyncStreamName" Foreground="#F3F6FA" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <Viewbox x:Name="SyncDelayControls" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="-0.5" Tag="-500" Click="SyncStep_Click" />
+                                <Button Content="-0.1" Tag="-100" Click="SyncStep_Click" />
+                                <TextBox x:Name="SyncDelayInput" Width="54" Margin="2,0" TextAlignment="Center"
+                                         Background="#0F1722" Foreground="White" CaretBrush="White" BorderBrush="#526A84"
+                                         VerticalContentAlignment="Center" ToolTip="추가 지연(초) · -60 ~ 60"
+                                         AutomationProperties.Name="추가 지연 초" KeyDown="SyncDelayInput_KeyDown"
+                                         LostKeyboardFocus="SyncDelayInput_LostKeyboardFocus" />
+                                <Button Content="+0.1" Tag="100" Click="SyncStep_Click" />
+                                <Button Content="+0.5" Tag="500" Click="SyncStep_Click" />
+                                <Button Content="↺" ToolTip="0초로 초기화" Click="SyncReset_Click" />
+                                <Button Content="✕" Foreground="#FFADB6" ToolTip="싱크 그룹에서 제거" Click="SyncRemove_Click" />
+                            </StackPanel>
+                        </Viewbox>
+                    </StackPanel>
                 </Border>
             </primitives:Popup>
             <primitives:Popup x:Name="RemoveSlotPopup"

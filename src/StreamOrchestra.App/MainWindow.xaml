@@ -447,131 +447,48 @@
             </Border>
         </Popup>
 
-        <Popup x:Name="SyncPopup"
-               PlacementTarget="{Binding ElementName=SyncButton}"
-               Placement="Bottom"
-               HorizontalOffset="-300"
-               VerticalOffset="6"
-               IsOpen="False"
-               StaysOpen="False"
-               AllowsTransparency="True"
-               PopupAnimation="Fade"
-               Focusable="True">
-            <Border Width="430"
-                    MaxHeight="680"
-                    Padding="14"
-                    Background="#F2111821"
-                    BorderBrush="#3B4858"
-                    BorderThickness="1"
-                    CornerRadius="10">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="20"
-                                      ShadowDepth="4"
-                                      Opacity="0.55"
-                                      Color="Black" />
-                </Border.Effect>
-                <ScrollViewer MaxHeight="650"
-                              HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,0,5,0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="SOOP 재생 동기화"
-                                       Foreground="#F3F6FA"
-                                       FontSize="16"
-                                       FontWeight="Bold" />
-                            <TextBlock x:Name="SyncGroupStateText"
-                                       Margin="0,4,0,0"
-                                       Foreground="#AEB8C4"
-                                       FontSize="12" />
-                        </StackPanel>
-                        <Button x:Name="SyncStartStopButton"
-                                Grid.Column="1"
-                                MinWidth="72"
-                                Height="30"
-                                Padding="12,4"
+        <Popup x:Name="SyncPopup" PlacementTarget="{Binding ElementName=SyncButton}"
+               Placement="Bottom" HorizontalOffset="-260" VerticalOffset="6"
+               StaysOpen="True" AllowsTransparency="True">
+            <Border Width="348" Padding="12,10" Background="#F2111821"
+                    BorderBrush="#3B4858" BorderThickness="1" CornerRadius="9">
+                <StackPanel TextElement.Foreground="#C7D0DA" TextElement.FontSize="12">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="닫기" Padding="10,3" Margin="6,0,0,0"
+                                Click="SyncCloseButton_Click" />
+                        <Button x:Name="SyncStartStopButton" DockPanel.Dock="Right" MinWidth="54"
                                 AutomationProperties.Name="동기화 시작 또는 정지"
                                 Click="SyncStartStopButton_Click" />
-                    </Grid>
-
-                    <TextBlock x:Name="SyncReadyText"
-                               Margin="0,10,0,0"
-                               Foreground="#C7D0DA"
-                               FontSize="12" />
-                    <TextBlock x:Name="SyncEffectiveDelayText"
-                               Margin="0,3,0,0"
-                               Foreground="#8FC7FF"
-                               FontSize="12" />
-                    <TextBlock x:Name="SyncControlModeText"
-                               Margin="0,5,0,0"
-                               Foreground="#AEB8C4"
-                               FontSize="10"
-                               Text="라이브 엣지 기준 자동 보정 · 수동 지연은 즉시 위치 이동"
-                               TextWrapping="Wrap" />
-
-                    <Grid Margin="0,10,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="54" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="최소 안전 딜레이"
-                                   Margin="0,0,8,0"
-                                   VerticalAlignment="Center"
-                                   Foreground="#AEB8C4"
-                                   FontSize="11" />
-                        <TextBlock x:Name="SyncMinimumSafetyText"
-                                   Grid.Column="2"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Center"
-                                   Foreground="#F3F6FA"
-                                   FontSize="11" />
-                        <Slider x:Name="SyncMinimumSafetySlider"
-                                Grid.Column="1"
-                                Minimum="1500"
-                                Maximum="15000"
-                                TickFrequency="500"
-                                SmallChange="100"
-                                LargeChange="1000"
-                                IsSnapToTickEnabled="False"
-                                AutomationProperties.Name="최소 안전 딜레이"
-                                 ValueChanged="SyncMinimumSafetySlider_ValueChanged" />
-                    </Grid>
-
-                    <Separator Margin="0,12,0,10"
-                               Background="#354150" />
-                    <TextBlock Text="동기화 그룹"
-                               Foreground="#F3F6FA"
-                               FontSize="12"
-                               FontWeight="Bold" />
-                    <ScrollViewer MaxHeight="280"
-                                  Margin="0,7,0,0"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="SyncMembersPanel" />
-                    </ScrollViewer>
-                    <Separator Margin="0,12,0,10"
-                               Background="#354150" />
-                    <TextBlock Text="추가 가능한 SOOP 방송"
-                               Foreground="#F3F6FA"
-                               FontSize="12"
-                               FontWeight="Bold" />
-                    <ScrollViewer MaxHeight="160"
-                                  Margin="0,7,0,0"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="SyncAvailablePanel" />
-                    </ScrollViewer>
-
-                    <TextBlock x:Name="SyncNoticeText"
-                               Margin="0,12,0,0"
-                               Foreground="#F4C56A"
-                               FontSize="11"
-                               TextWrapping="Wrap" />
-                    </StackPanel>
-                </ScrollViewer>
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="SOOP 재생 동기화" FontSize="14" FontWeight="SemiBold" Foreground="White" />
+                                <TextBlock x:Name="SyncGroupStateText" Foreground="#8FC7FF" />
+                            </StackPanel>
+                            <Thumb Cursor="SizeAll" ToolTip="드래그하여 이동" DragDelta="SyncGrip_DragDelta" Opacity="0" />
+                        </Grid>
+                    </DockPanel>
+                    <DockPanel Margin="0,8,0,6">
+                        <TextBlock x:Name="SyncReadyText" />
+                        <TextBlock x:Name="SyncEffectiveDelayText" HorizontalAlignment="Right" Foreground="#8FC7FF" />
+                    </DockPanel>
+                    <DockPanel>
+                        <TextBlock Text="최소 안전 딜레이" VerticalAlignment="Center" />
+                        <TextBlock x:Name="SyncMinimumSafetyText" DockPanel.Dock="Right" Width="48"
+                                   TextAlignment="Right" VerticalAlignment="Center" Foreground="White" />
+                        <Slider x:Name="SyncMinimumSafetySlider" Margin="8,0,0,0"
+                                Minimum="1500" Maximum="15000" TickFrequency="500" SmallChange="100" LargeChange="1000"
+                                AutomationProperties.Name="최소 안전 딜레이" ValueChanged="SyncMinimumSafetySlider_ValueChanged" />
+                    </DockPanel>
+                    <DockPanel x:Name="SyncHiddenMembersPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Right" Content="모두 제거" Padding="8,2"
+                                ToolTip="화면 밖이거나 SOOP 방송이 아닌 멤버만 그룹에서 제거"
+                                Click="SyncRemoveHiddenMembers_Click" />
+                        <TextBlock x:Name="SyncHiddenMembersText" Foreground="#F4C56A" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock x:Name="SyncControlModeText" Margin="0,6,0,0" Foreground="#AEB8C4" FontSize="11"
+                               Text="방송 위에서 추가·조절 · 제목을 끌어 이 창 이동&#10;휠 ±0.1초 · Shift + 휠 ±0.5초 · Esc 닫기" />
+                    <TextBlock x:Name="SyncNoticeText" Foreground="#F4C56A" FontSize="11" TextWrapping="Wrap" />
+                </StackPanel>
             </Border>
         </Popup>
     </Grid>

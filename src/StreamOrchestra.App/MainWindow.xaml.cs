@@ -151,6 +151,13 @@ public partial class MainWindow : Window
     private void HandleShortcutKeyEvent(KeyEventArgs e, bool pressed, bool isRepeat)
     {
         var resolvedKey = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (pressed && resolvedKey == Key.Escape && SyncPopup.IsOpen)
+        {
+            SyncPopup.IsOpen = false;
+            e.Handled = true;
+            return;
+        }
+
         if (pressed && !isRepeat && resolvedKey == Key.Escape &&
             _layoutCardMode == LayoutCardMode.Switch && _layoutCardPresenter.IsOpen)
         {
@@ -189,6 +196,12 @@ public partial class MainWindow : Window
     // 화면 조작 동작을 활성/비활성한다(창 키 이벤트·WebView2 메시지 공용).
     private void ActivateAction(ShortcutAction action, bool pressed, bool isRepeat)
     {
+        if (SyncPopup.IsOpen && _shortcutSettings.GetKey(action).VirtualKey == ShortcutKeyResolver.VkShift &&
+            _slots.Any(slot => slot.IsOverSyncControls))
+        {
+            return;
+        }
+
         switch (action)
         {
             case ShortcutAction.Remove:
@@ -216,6 +229,13 @@ public partial class MainWindow : Window
                 }
 
                 break;
+            case ShortcutAction.SyncMode:
+                if (pressed && !isRepeat)
+                {
+                    ToggleSyncMode();
+                }
+
+                break;
             case ShortcutAction.MuteAll:
                 // 단발성 동작: 누를 때 한 번만 실행한다(자동 반복은 무시).
                 if (pressed && !isRepeat)
@@ -229,6 +249,12 @@ public partial class MainWindow : Window
 
     private void OnSlotKeyStateChanged(int virtualKey, bool pressed)
     {
+        if (pressed && virtualKey == ShortcutSettings.VkEscape && SyncPopup.IsOpen)
+        {
+            SyncPopup.IsOpen = false;
+            return;
+        }
+
         // WebView2 JS는 키 상태 전이마다 한 번씩만 보고하므로 자동 반복(isRepeat) 개념이 없다.
         var action = _shortcutSettings.GetAction(virtualKey);
         if (action is not null)
@@ -665,6 +691,7 @@ public partial class MainWindow : Window
     {
         _shortcutSettings = settings;
         ApplyShortcutLabelsToSlots();
+        RefreshSyncUi();
         UpdateExplorerToggleTooltip();
         UpdateMuteAllTooltip();
 
@@ -679,7 +706,7 @@ public partial class MainWindow : Window
             $"교체 {_shortcutSettings.SwapKey.Name} · " +
             $"전환 {_shortcutSettings.SwitchKey.Name} · " +
             $"사이드바 {_shortcutSettings.ToggleExplorerKey.Name} · " +
-            $"볼륨0% {_shortcutSettings.MuteAllKey.Name}.";
+            $"볼륨0% {_shortcutSettings.MuteAllKey.Name} · 싱크 {_shortcutSettings.SyncModeKey.Name}.";
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -953,6 +980,11 @@ public partial class MainWindow : Window
     // 마지막 한 화면이면 버튼을 띄우지 않고 안내만 한다.
     private void SetRemoveModeActive(bool isActive)
     {
+        if (isActive)
+        {
+            SyncPopup.IsOpen = false;
+        }
+
         if (!isActive)
         {
             ClearRemoveSelection(hideCards: true);
@@ -1028,6 +1060,11 @@ public partial class MainWindow : Window
     // 교체 모드(왼쪽 Shift 홀드): 보이는 모든 슬롯 위에 드래그용 오버레이를 표시한다.
     private void SetSwapModeActive(bool isActive)
     {
+        if (isActive)
+        {
+            SyncPopup.IsOpen = false;
+        }
+
         // 레이아웃 카드 오버레이가 떠 있는 동안에는 교체 모드를 켜지 않는다.
         if (isActive && _layoutCardPresenter.IsOpen)
         {
@@ -1104,6 +1141,8 @@ public partial class MainWindow : Window
             .Select(candidate => (candidate.CurrentUrl, candidate.CurrentStreamName))
             .ToArray();
 
+        // RemoveSlotRequested only toggles a pending selection. Commit it after the layout is chosen.
+        await RemoveSyncMembersAsync(removalSlotIds);
         await RefillTemplateSlotsAsync(template, survivors);
 
         StatusTextBlock.Text = $"화면 {removalSlotIds.Count}개를 제거하고 '{template.Name}' 레이아웃으로 전환했습니다.";
@@ -1257,6 +1296,7 @@ public partial class MainWindow : Window
 
     private void ToggleDirectLayoutPicker()
     {
+        SyncPopup.IsOpen = false;
         if (_layoutTransitionCoordinator.IsRunning)
         {
             StatusTextBlock.Text = "레이아웃 전환이 진행 중입니다.";
@@ -2043,6 +2083,12 @@ public partial class MainWindow : Window
     private void RefreshOverlayPlacements()
     {
         _layoutCardPresenter.RefreshPlacement();
+        if (SyncPopup.IsOpen)
+        {
+            var offset = SyncPopup.HorizontalOffset;
+            SyncPopup.HorizontalOffset = offset + 0.01;
+            SyncPopup.HorizontalOffset = offset;
+        }
 
         foreach (var slot in _slots)
         {
