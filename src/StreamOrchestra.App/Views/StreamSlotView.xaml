@@ -67,6 +67,7 @@
                               AllowsTransparency="True" StaysOpen="True" IsHitTestVisible="True">
                 <Border x:Name="SyncStatusBorder" Background="#E6101823" BorderBrush="#805E7187"
                         BorderThickness="1" Padding="6,4" CornerRadius="7"
+                        PreviewMouseLeftButtonDown="SyncControls_PreviewMouseLeftButtonDown"
                         PreviewMouseWheel="SyncControls_PreviewMouseWheel">
                     <Border.Resources>
                         <Style TargetType="Button">

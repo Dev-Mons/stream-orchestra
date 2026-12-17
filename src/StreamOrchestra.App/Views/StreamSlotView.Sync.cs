@@ -161,6 +161,16 @@ public partial class StreamSlotView : ISyncAudioSource
             return;
         }
 
+        if (message.Type == "stream-sync-select")
+        {
+            if (_syncGroup is not null)
+            {
+                SlotSelected?.Invoke(this);
+            }
+
+            return;
+        }
+
         if (message.Type.Equals("stream-sync-command-result", StringComparison.OrdinalIgnoreCase))
         {
             ReceiveSyncCommandResult(message);
@@ -725,6 +735,7 @@ public partial class StreamSlotView : ISyncAudioSource
         _syncGroup = group;
         var show = group is not null && CanShowSyncControls;
         _syncMember = show ? _syncGroup?.Members.FirstOrDefault(member => member.SlotId == SlotId) : null;
+        UpdateSyncSelection();
         if (_syncMember is null && _originalSlotBrush is not null)
         {
             SlotBorder.BorderBrush = _originalSlotBrush;
@@ -806,6 +817,32 @@ public partial class StreamSlotView : ISyncAudioSource
         }
     }
 
+    private void SyncControls_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        SlotSelected?.Invoke(this);
+
+    private void UpdateSyncSelection()
+    {
+        // Grow the highlight outwards into the margin, keeping the WebView bounds unchanged.
+        var selected = _isSelected && _syncMember is not null;
+        SlotBorder.BorderThickness = new Thickness(selected ? 3 : 1);
+        SlotBorder.Margin = new Thickness(selected ? 2 : 4);
+    }
+
+    public void AdjustSyncDelay(Key key, ModifierKeys modifiers)
+    {
+        if (_syncMember is { } member)
+        {
+            ApplySyncDelayWithIndicator(member.ManualDelayMs + GetArrowStep(key, modifiers));
+        }
+    }
+
+    private static int GetArrowStep(Key key, ModifierKeys modifiers)
+    {
+        var step = modifiers.HasFlag(ModifierKeys.Shift) ? 1000 :
+            modifiers.HasFlag(ModifierKeys.Control) ? 500 : 100;
+        return key == Key.Left ? -step : step;
+    }
+
     private void SyncControls_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (_syncMember is null || e.Delta == 0)
@@ -815,8 +852,13 @@ public partial class StreamSlotView : ISyncAudioSource
 
         e.Handled = true;
         var input = SyncDelayInput.IsKeyboardFocusWithin ? SyncDelayInput.Text : null;
-        var delay = ApplySyncDelay(GetWheelDelay(_syncMember.ManualDelayMs, input, e.Delta,
+        ApplySyncDelayWithIndicator(GetWheelDelay(_syncMember.ManualDelayMs, input, e.Delta,
             Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)));
+    }
+
+    private void ApplySyncDelayWithIndicator(int milliseconds)
+    {
+        var delay = ApplySyncDelay(milliseconds);
         ShowIndicator($"{delay / 1000d:+0.0;-0.0;0.0}초");
     }
 
@@ -946,6 +988,11 @@ public partial class StreamSlotView : ISyncAudioSource
   if (!isSoop || !window.chrome?.webview) return;
 
   window.__streamOrchestraSyncBridgeInstalled = true;
+  window.addEventListener("pointerdown", event => {
+    if (event.isTrusted && event.button === 0) {
+      window.chrome.webview.postMessage({ type: "stream-sync-select" });
+    }
+  }, true);
   const videoStates = new WeakMap();
   const audioSampleRate = 8000;
   const audioChunkSamples = 2000;

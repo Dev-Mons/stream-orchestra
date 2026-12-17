@@ -1,8 +1,5 @@
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Threading;
 using StreamOrchestra.App.Models;
 using StreamOrchestra.App.Services;
 using StreamOrchestra.App.Views;
@@ -11,11 +8,8 @@ namespace StreamOrchestra.App;
 
 public partial class MainWindow
 {
-    private const uint SyncPopupSetWindowPosNoSize = 0x0001;
-    private const uint SyncPopupSetWindowPosNoMove = 0x0002;
-    private const uint SyncPopupSetWindowPosNoActivate = 0x0010;
-    private static readonly IntPtr SyncPopupHwndTopmost = new(-1);
-
+    private bool _isSyncEditMode;
+    private bool _suppressSyncDelayPopupOpen;
     private StreamSyncCoordinator? _syncCoordinator;
     private bool _isRefreshingSyncUi;
 
@@ -30,7 +24,7 @@ public partial class MainWindow
             slot.PlaybackStateChanged += SyncSlot_PlaybackStateChanged;
             slot.IsVisibleChanged += (_, _) =>
             {
-                if (SyncPopup.IsOpen)
+                if (_isSyncEditMode)
                 {
                     RefreshSyncUi();
                 }
@@ -38,15 +32,6 @@ public partial class MainWindow
             slot.SyncMembershipRequested += ChangeSyncMembership;
             slot.SyncDelayRequested += ChangeManualDelay;
         }
-
-        SyncPopup.Closed += (_, _) =>
-        {
-            foreach (var slot in _slots)
-            {
-                slot.UpdateSyncControls(null);
-            }
-        };
-        Deactivated += (_, _) => SyncPopup.IsOpen = false;
 
         Closing += (_, _) =>
         {
@@ -65,7 +50,7 @@ public partial class MainWindow
             QueueAppStateSave();
         }
 
-        if (SyncPopup.IsOpen)
+        if (_isSyncEditMode)
         {
             RefreshSyncUi();
         }
@@ -84,19 +69,53 @@ public partial class MainWindow
 
     private void SyncButton_Click(object sender, RoutedEventArgs e) => ToggleSyncMode();
 
-    private void SyncCloseButton_Click(object sender, RoutedEventArgs e) => SyncPopup.IsOpen = false;
+    private void SyncCloseButton_Click(object sender, RoutedEventArgs e) => ExitSyncMode();
 
-    private void SyncGrip_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    private void SyncDelayPopup_Closed(object? sender, EventArgs e)
     {
-        SyncPopup.HorizontalOffset += e.HorizontalChange;
-        SyncPopup.VerticalOffset += e.VerticalChange;
+        _suppressSyncDelayPopupOpen = SyncDelaySettingsButton.IsMouseOver;
+    }
+
+    private void SyncDelaySettingsButton_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _suppressSyncDelayPopupOpen = false;
+    }
+
+    private void SyncDelaySettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSyncDelayPopupOpen || SyncDelayPopup.IsOpen)
+        {
+            _suppressSyncDelayPopupOpen = false;
+            SyncDelayPopup.IsOpen = false;
+            return;
+        }
+
+        SyncDelayPopup.IsOpen = true;
+    }
+
+    private void ExitSyncMode()
+    {
+        if (!_isSyncEditMode)
+        {
+            return;
+        }
+
+        _isSyncEditMode = false;
+        _suppressSyncDelayPopupOpen = false;
+        SyncDelayPopup.IsOpen = false;
+        SyncToolbarPanel.Visibility = Visibility.Collapsed;
+        NormalToolbarPanel.Visibility = Visibility.Visible;
+        foreach (var slot in _slots)
+        {
+            slot.UpdateSyncControls(null);
+        }
     }
 
     private void ToggleSyncMode()
     {
-        if (SyncPopup.IsOpen)
+        if (_isSyncEditMode)
         {
-            SyncPopup.IsOpen = false;
+            ExitSyncMode();
             return;
         }
 
@@ -107,9 +126,9 @@ public partial class MainWindow
             HideSwitchLayoutCards();
         }
 
-        SyncPopup.HorizontalOffset = -260;
-        SyncPopup.VerticalOffset = 6;
-        SyncPopup.IsOpen = true;
+        _isSyncEditMode = true;
+        NormalToolbarPanel.Visibility = Visibility.Collapsed;
+        SyncToolbarPanel.Visibility = Visibility.Visible;
         RefreshSyncUi();
     }
 
@@ -190,18 +209,19 @@ public partial class MainWindow
             SyncStartStopButton.Content = state.IsEnabled ? "정지" : "시작";
             SyncStartStopButton.IsEnabled = state.IsEnabled || state.Members.Count >= 2;
             SyncGroupStateText.Text = FormatRuntimeState(state.RuntimeState);
-            SyncReadyText.Text = $"준비 {state.ReadyMemberCount}/{state.Members.Count} · 최대 16개";
+            SyncReadyText.Text = $"준비 {state.ReadyMemberCount}/{state.Members.Count}";
             SyncEffectiveDelayText.Text = $"유효 딜레이 {FormatSeconds(state.EffectiveSafetyDelayMs)}";
             SyncMinimumSafetySlider.Value = state.MinimumSafetyDelayMs;
             SyncMinimumSafetyText.Text = FormatSeconds(state.MinimumSafetyDelayMs);
-            SyncNoticeText.Text = state.Notice;
+            SyncDelaySettingsButton.Content = $"딜레이 {SyncMinimumSafetyText.Text}";
+            SyncGroupStateText.ToolTip = state.Notice;
             SyncButton.ToolTip = $"싱크 편집 모드 ({_shortcutSettings.SyncModeKey.Name}) · {FormatRuntimeState(state.RuntimeState)}";
 
-            if (SyncPopup.IsOpen)
+            if (_isSyncEditMode)
             {
                 var hiddenCount = GetHiddenSyncMemberIds(state).Length;
                 SyncHiddenMembersPanel.Visibility = hiddenCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-                SyncHiddenMembersText.Text = $"화면 밖 / 비SOOP {hiddenCount}개";
+                SyncHiddenMembersPanel.Content = $"화면 밖 {hiddenCount}개 제거";
                 foreach (var slot in _slots)
                 {
                     slot.UpdateSyncControls(state);
@@ -212,51 +232,7 @@ public partial class MainWindow
         {
             _isRefreshingSyncUi = false;
         }
-
-        QueueSyncControlPopupToFront();
     }
-
-    private void QueueSyncControlPopupToFront()
-    {
-        if (!SyncPopup.IsOpen)
-        {
-            return;
-        }
-
-        Dispatcher.BeginInvoke(
-            (Action)(() =>
-            {
-                if (!SyncPopup.IsOpen ||
-                    SyncPopup.Child is not { } child ||
-                    PresentationSource.FromVisual(child) is not HwndSource source ||
-                    source.Handle == IntPtr.Zero)
-                {
-                    return;
-                }
-
-                SetSyncControlPopupWindowPos(
-                    source.Handle,
-                    SyncPopupHwndTopmost,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SyncPopupSetWindowPosNoMove |
-                    SyncPopupSetWindowPosNoSize |
-                    SyncPopupSetWindowPosNoActivate);
-            }),
-            DispatcherPriority.ApplicationIdle);
-    }
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowPos", SetLastError = true)]
-    private static extern bool SetSyncControlPopupWindowPos(
-        IntPtr hWnd,
-        IntPtr hWndInsertAfter,
-        int x,
-        int y,
-        int cx,
-        int cy,
-        uint uFlags);
 
     private int[] GetHiddenSyncMemberIds(SyncGroupViewState state) =>
         state.GetHiddenMemberIds(_slots.Where(slot => slot.CanShowSyncControls).Select(slot => slot.SlotId));

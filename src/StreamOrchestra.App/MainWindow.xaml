@@ -134,38 +134,6 @@
                 BorderBrush="#2D3642"
                 BorderThickness="0,0,0,1">
             <DockPanel LastChildFill="True">
-                <Button x:Name="ToggleExplorerButton"
-                        DockPanel.Dock="Left"
-                        Margin="6,0,6,0"
-                        VerticalAlignment="Center"
-                        WindowChrome.IsHitTestVisibleInChrome="True"
-                        Style="{StaticResource SidebarToggleButton}"
-                        ToolTip="탐색 숨김"
-                        Click="ToggleExplorerButton_Click">
-                    <Image x:Name="ToggleExplorerIcon"
-                           Source="/Assets/sidebar-close.png"
-                           Width="18"
-                           Height="18"
-                           Stretch="Uniform" />
-                </Button>
-
-                <Button x:Name="LayoutPickerButton"
-                        DockPanel.Dock="Left"
-                        MinWidth="132"
-                        Height="28"
-                        Margin="0,0,8,0"
-                        Padding="10,3"
-                        VerticalAlignment="Center"
-                        WindowChrome.IsHitTestVisibleInChrome="True"
-                        Background="#223044"
-                        BorderBrush="#2D3642"
-                        BorderThickness="1"
-                        Foreground="#F3F6FA"
-                        Content="레이아웃 선택"
-                        ToolTip="원하는 화면 수와 레이아웃을 바로 선택"
-                        AutomationProperties.Name="전체 레이아웃 선택"
-                        Click="LayoutPickerButton_Click" />
-
                 <!-- 창 제어 버튼: 닫기가 가장 바깥쪽(우측 끝) 모서리에 오도록 먼저 선언 -->
                 <Button x:Name="CloseButton"
                         DockPanel.Dock="Right"
@@ -188,178 +156,245 @@
                         Content="&#xE921;"
                         Click="MinimizeButton_Click" />
 
-                <Button x:Name="MuteAllButton"
-                        DockPanel.Dock="Right"
-                        Margin="8,0,8,0"
-                        Padding="12,3"
-                        Height="28"
-                        VerticalAlignment="Center"
-                        WindowChrome.IsHitTestVisibleInChrome="True"
-                        Background="#223044"
-                        BorderBrush="#2D3642"
-                        BorderThickness="1"
-                        Foreground="#F3F6FA"
-                        Content="볼륨"
-                        ToolTip="모든 화면의 볼륨을 0%로 변경"
-                        Click="MuteAllButton_Click" />
+                <Grid Height="34">
+                    <DockPanel x:Name="NormalToolbarPanel">
+                        <Button x:Name="ToggleExplorerButton"
+                                DockPanel.Dock="Left"
+                                Margin="6,0,6,0"
+                                VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource SidebarToggleButton}"
+                                ToolTip="탐색 숨김"
+                                Click="ToggleExplorerButton_Click">
+                            <Image x:Name="ToggleExplorerIcon"
+                                   Source="/Assets/sidebar-close.png"
+                                   Width="18"
+                                   Height="18"
+                                   Stretch="Uniform" />
+                        </Button>
 
-                <Button x:Name="SyncButton"
-                        DockPanel.Dock="Right"
-                        Margin="0,0,8,0"
-                        Padding="10,3"
-                        Height="28"
-                        VerticalAlignment="Center"
-                        WindowChrome.IsHitTestVisibleInChrome="True"
-                        Background="#223044"
-                        BorderBrush="#2D3642"
-                        BorderThickness="1"
-                        Foreground="#F3F6FA"
-                        ToolTip="SOOP 방송 재생 동기화"
-                        AutomationProperties.Name="SOOP 방송 재생 동기화"
-                        Click="SyncButton_Click">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="SyncStatusDot"
-                                 Width="8"
-                                 Height="8"
-                                 Margin="0,0,6,0"
-                                 VerticalAlignment="Center"
-                                 Fill="#697586" />
-                        <TextBlock Text="싱크"
+                        <Button x:Name="LayoutPickerButton"
+                                DockPanel.Dock="Left"
+                                MinWidth="132"
+                                Height="28"
+                                Margin="0,0,8,0"
+                                Padding="10,3"
+                                VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Background="#223044"
+                                BorderBrush="#2D3642"
+                                BorderThickness="1"
+                                Foreground="#F3F6FA"
+                                Content="레이아웃 선택"
+                                ToolTip="원하는 화면 수와 레이아웃을 바로 선택"
+                                AutomationProperties.Name="전체 레이아웃 선택"
+                                Click="LayoutPickerButton_Click" />
+
+                        <Button x:Name="MuteAllButton"
+                                DockPanel.Dock="Right"
+                                Margin="8,0,8,0"
+                                Padding="12,3"
+                                Height="28"
+                                VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Background="#223044"
+                                BorderBrush="#2D3642"
+                                BorderThickness="1"
+                                Foreground="#F3F6FA"
+                                Content="볼륨"
+                                ToolTip="모든 화면의 볼륨을 0%로 변경"
+                                Click="MuteAllButton_Click" />
+
+                        <Button x:Name="SyncButton"
+                                DockPanel.Dock="Right"
+                                Margin="0,0,8,0"
+                                Padding="10,3"
+                                Height="28"
+                                VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Background="#223044"
+                                BorderBrush="#2D3642"
+                                BorderThickness="1"
+                                Foreground="#F3F6FA"
+                                ToolTip="SOOP 방송 재생 동기화"
+                                AutomationProperties.Name="SOOP 방송 재생 동기화"
+                                Click="SyncButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="SyncStatusDot"
+                                         Width="8"
+                                         Height="8"
+                                         Margin="0,0,6,0"
+                                         VerticalAlignment="Center"
+                                         Fill="#697586" />
+                                <TextBlock Text="싱크"
+                                           VerticalAlignment="Center"
+                                           FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="RefreshPlayingScreensButton"
+                                DockPanel.Dock="Right"
+                                Margin="0"
+                                VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource SidebarToggleButton}"
+                                ToolTip="현재 재생 중인 화면 전체 강제 복구"
+                                Click="RefreshPlayingScreensButton_Click">
+                            <Image x:Name="RefreshPlayingScreensIcon"
+                                   Source="/Assets/refresh.png"
+                                   Width="18"
+                                   Height="18"
+                                   Stretch="Uniform" />
+                        </Button>
+
+                        <Button x:Name="RecordingButton"
+                                DockPanel.Dock="Right"
+                                Margin="0,0,8,0"
+                                Padding="12,3"
+                                Height="28"
+                                VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Background="#7F1D1D"
+                                BorderBrush="#B43A3A"
+                                BorderThickness="1"
+                                Foreground="#FFFFFF"
+                                FontWeight="SemiBold"
+                                Content="● 녹화"
+                                ToolTip="SOOP 방송 주소로 녹화"
+                                Click="RecordingButton_Click" />
+
+                        <TextBlock x:Name="DiagnosticsTextBlock"
+                                   DockPanel.Dock="Right"
+                                   Margin="0,0,8,0"
+                                   Foreground="#B9C2CC"
                                    VerticalAlignment="Center"
-                                   FontWeight="SemiBold" />
+                                   TextAlignment="Right" />
+
+                        <Menu Background="Transparent"
+                              Foreground="#F3F6FA"
+                              VerticalAlignment="Center"
+                              WindowChrome.IsHitTestVisibleInChrome="True">
+                            <MenuItem Header="설정">
+                                <MenuItem x:Name="LayoutMenuItem"
+                                          Header="레이아웃"
+                                          Foreground="#111827"
+                                          Click="EditLayoutsButton_Click" />
+                                <MenuItem Header="업데이트 확인"
+                                          Foreground="#111827"
+                                          Click="CheckForUpdatesButton_Click" />
+                                <MenuItem Header="단축키"
+                                          Foreground="#111827"
+                                          Click="ShortcutSettingsButton_Click" />
+                                <MenuItem x:Name="BrowserDataMenuItem"
+                                          Header="브라우저 데이터 초기화..."
+                                          Foreground="#111827"
+                                          Click="BrowserDataButton_Click" />
+                                <MenuItem x:Name="CacheCleanupMenuItem"
+                                          Header="캐시 정리..."
+                                          Foreground="#111827"
+                                          Click="CacheCleanupButton_Click" />
+                                <MenuItem Header="프리셋"
+                                          Foreground="#111827">
+                                    <ComboBox x:Name="WorkspaceComboBox"
+                                              Width="180"
+                                              Height="28"
+                                              DisplayMemberPath="Name"
+                                              Margin="8,4" />
+                                    <Separator />
+                                    <MenuItem Header="불러오기"
+                                              Foreground="#111827"
+                                              Click="LoadWorkspaceButton_Click" />
+                                    <MenuItem Header="현재 상태 저장"
+                                              Foreground="#111827"
+                                              Click="SaveCurrentWorkspaceButton_Click" />
+                                    <MenuItem Header="다른 이름으로 저장"
+                                              Foreground="#111827"
+                                              Click="SaveWorkspaceAsButton_Click" />
+                                </MenuItem>
+                                <MenuItem x:Name="QualityMenuItem"
+                                          Header="화질"
+                                          Foreground="#111827">
+                                    <MenuItem Header="1440p"
+                                              Tag="q1440"
+                                              Foreground="#111827"
+                                              IsCheckable="True"
+                                              Click="QualityMenuItem_Click" />
+                                    <MenuItem Header="1080p"
+                                              Tag="original"
+                                              Foreground="#111827"
+                                              IsCheckable="True"
+                                              Click="QualityMenuItem_Click" />
+                                    <MenuItem Header="720p"
+                                              Tag="hd4k"
+                                              Foreground="#111827"
+                                              IsCheckable="True"
+                                              Click="QualityMenuItem_Click" />
+                                    <MenuItem Header="540p"
+                                              Tag="hd"
+                                              Foreground="#111827"
+                                              IsCheckable="True"
+                                              Click="QualityMenuItem_Click" />
+                                    <MenuItem Header="360p"
+                                              Tag="sd"
+                                              Foreground="#111827"
+                                              IsCheckable="True"
+                                              Click="QualityMenuItem_Click" />
+                                </MenuItem>
+                            </MenuItem>
+                        </Menu>
+
+                        <ComboBox x:Name="AudibleQualityComboBox"
+                                  Width="92"
+                                  Height="28"
+                                  VerticalAlignment="Center"
+                                  SelectedIndex="0"
+                                  Visibility="Collapsed"
+                                  WindowChrome.IsHitTestVisibleInChrome="True"
+                                  SelectionChanged="AudibleQualityComboBox_SelectionChanged">
+                            <ComboBoxItem Content="1440p"
+                                          Tag="q1440" />
+                            <ComboBoxItem Content="1080p"
+                                          Tag="original" />
+                            <ComboBoxItem Content="720p"
+                                          Tag="hd4k" />
+                            <ComboBoxItem Content="540p"
+                                          Tag="hd" />
+                            <ComboBoxItem Content="360p"
+                                          Tag="sd" />
+                        </ComboBox>
+                    </DockPanel>
+                    <StackPanel x:Name="SyncToolbarPanel" Orientation="Horizontal" Visibility="Collapsed"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0">
+                        <StackPanel.Resources>
+                            <Style TargetType="Button">
+                                <Setter Property="Height" Value="26" />
+                                <Setter Property="Padding" Value="10,2" />
+                                <Setter Property="Margin" Value="0,0,8,0" />
+                                <Setter Property="Background" Value="#223044" />
+                                <Setter Property="Foreground" Value="#F3F6FA" />
+                                <Setter Property="BorderBrush" Value="#43536A" />
+                            </Style>
+                        </StackPanel.Resources>
+                        <Ellipse Width="8" Height="8" Fill="{Binding Fill, ElementName=SyncStatusDot}" />
+                        <TextBlock x:Name="SyncGroupStateText" VerticalAlignment="Center" Foreground="#8FC7FF" Margin="6,0,12,0" />
+                        <TextBlock x:Name="SyncReadyText" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#F3F6FA" />
+                        <TextBlock x:Name="SyncEffectiveDelayText" VerticalAlignment="Center" Foreground="#8FC7FF" Margin="0,0,16,0" />
+                        <Button x:Name="SyncStartStopButton" Click="SyncStartStopButton_Click"
+                                WindowChrome.IsHitTestVisibleInChrome="True" />
+                        <CheckBox x:Name="SyncAudioAlignmentCheckBox" IsChecked="True" Content="소리 정밀 보정"
+                                  VerticalAlignment="Center" Margin="4,0,12,0" Foreground="#C7D0DA"
+                                  ToolTip="공통 소리가 있는 방송끼리 수십 ms 단위로 맞춥니다."
+                                  WindowChrome.IsHitTestVisibleInChrome="True" Click="SyncAudioAlignmentCheckBox_Click" />
+                        <Button x:Name="SyncDelaySettingsButton" Click="SyncDelaySettingsButton_Click"
+                                MouseLeave="SyncDelaySettingsButton_MouseLeave"
+                                WindowChrome.IsHitTestVisibleInChrome="True" />
+                        <Button x:Name="SyncHiddenMembersPanel" Visibility="Collapsed" Foreground="#F4C56A"
+                                ToolTip="화면 밖 또는 비SOOP 방송을 싱크 그룹에서 제거"
+                                WindowChrome.IsHitTestVisibleInChrome="True" Click="SyncRemoveHiddenMembers_Click" />
+                        <Button Content="완료" ToolTip="싱크 편집 모드 종료 (Esc)" Background="#235987"
+                                WindowChrome.IsHitTestVisibleInChrome="True" Click="SyncCloseButton_Click" />
                     </StackPanel>
-                </Button>
-
-                <Button x:Name="RefreshPlayingScreensButton"
-                        DockPanel.Dock="Right"
-                        Margin="0"
-                        VerticalAlignment="Center"
-                        WindowChrome.IsHitTestVisibleInChrome="True"
-                        Style="{StaticResource SidebarToggleButton}"
-                        ToolTip="현재 재생 중인 화면 전체 강제 복구"
-                        Click="RefreshPlayingScreensButton_Click">
-                    <Image x:Name="RefreshPlayingScreensIcon"
-                           Source="/Assets/refresh.png"
-                           Width="18"
-                           Height="18"
-                           Stretch="Uniform" />
-                </Button>
-
-                <Button x:Name="RecordingButton"
-                        DockPanel.Dock="Right"
-                        Margin="0,0,8,0"
-                        Padding="12,3"
-                        Height="28"
-                        VerticalAlignment="Center"
-                        WindowChrome.IsHitTestVisibleInChrome="True"
-                        Background="#7F1D1D"
-                        BorderBrush="#B43A3A"
-                        BorderThickness="1"
-                        Foreground="#FFFFFF"
-                        FontWeight="SemiBold"
-                        Content="● 녹화"
-                        ToolTip="SOOP 방송 주소로 녹화"
-                        Click="RecordingButton_Click" />
-
-                <TextBlock x:Name="DiagnosticsTextBlock"
-                           DockPanel.Dock="Right"
-                           Margin="0,0,8,0"
-                           Foreground="#B9C2CC"
-                           VerticalAlignment="Center"
-                           TextAlignment="Right" />
-
-                <Menu Background="Transparent"
-                      Foreground="#F3F6FA"
-                      VerticalAlignment="Center"
-                      WindowChrome.IsHitTestVisibleInChrome="True">
-                    <MenuItem Header="설정">
-                        <MenuItem x:Name="LayoutMenuItem"
-                                  Header="레이아웃"
-                                  Foreground="#111827"
-                                  Click="EditLayoutsButton_Click" />
-                        <MenuItem Header="업데이트 확인"
-                                  Foreground="#111827"
-                                  Click="CheckForUpdatesButton_Click" />
-                        <MenuItem Header="단축키"
-                                  Foreground="#111827"
-                                  Click="ShortcutSettingsButton_Click" />
-                        <MenuItem x:Name="BrowserDataMenuItem"
-                                  Header="브라우저 데이터 초기화..."
-                                  Foreground="#111827"
-                                  Click="BrowserDataButton_Click" />
-                        <MenuItem x:Name="CacheCleanupMenuItem"
-                                  Header="캐시 정리..."
-                                  Foreground="#111827"
-                                  Click="CacheCleanupButton_Click" />
-                        <MenuItem Header="프리셋"
-                                  Foreground="#111827">
-                            <ComboBox x:Name="WorkspaceComboBox"
-                                      Width="180"
-                                      Height="28"
-                                      DisplayMemberPath="Name"
-                                      Margin="8,4" />
-                            <Separator />
-                            <MenuItem Header="불러오기"
-                                      Foreground="#111827"
-                                      Click="LoadWorkspaceButton_Click" />
-                            <MenuItem Header="현재 상태 저장"
-                                      Foreground="#111827"
-                                      Click="SaveCurrentWorkspaceButton_Click" />
-                            <MenuItem Header="다른 이름으로 저장"
-                                      Foreground="#111827"
-                                      Click="SaveWorkspaceAsButton_Click" />
-                        </MenuItem>
-                        <MenuItem x:Name="QualityMenuItem"
-                                  Header="화질"
-                                  Foreground="#111827">
-                            <MenuItem Header="1440p"
-                                      Tag="q1440"
-                                      Foreground="#111827"
-                                      IsCheckable="True"
-                                      Click="QualityMenuItem_Click" />
-                            <MenuItem Header="1080p"
-                                      Tag="original"
-                                      Foreground="#111827"
-                                      IsCheckable="True"
-                                      Click="QualityMenuItem_Click" />
-                            <MenuItem Header="720p"
-                                      Tag="hd4k"
-                                      Foreground="#111827"
-                                      IsCheckable="True"
-                                      Click="QualityMenuItem_Click" />
-                            <MenuItem Header="540p"
-                                      Tag="hd"
-                                      Foreground="#111827"
-                                      IsCheckable="True"
-                                      Click="QualityMenuItem_Click" />
-                            <MenuItem Header="360p"
-                                      Tag="sd"
-                                      Foreground="#111827"
-                                      IsCheckable="True"
-                                      Click="QualityMenuItem_Click" />
-                        </MenuItem>
-                    </MenuItem>
-                </Menu>
-
-                <ComboBox x:Name="AudibleQualityComboBox"
-                          Width="92"
-                          Height="28"
-                          VerticalAlignment="Center"
-                          SelectedIndex="0"
-                          Visibility="Collapsed"
-                          WindowChrome.IsHitTestVisibleInChrome="True"
-                          SelectionChanged="AudibleQualityComboBox_SelectionChanged">
-                    <ComboBoxItem Content="1440p"
-                                  Tag="q1440" />
-                    <ComboBoxItem Content="1080p"
-                                  Tag="original" />
-                    <ComboBoxItem Content="720p"
-                                  Tag="hd4k" />
-                    <ComboBoxItem Content="540p"
-                                  Tag="hd" />
-                    <ComboBoxItem Content="360p"
-                                  Tag="sd" />
-                </ComboBox>
+                </Grid>
             </DockPanel>
         </Border>
 
@@ -451,55 +486,22 @@
             </Border>
         </Popup>
 
-        <Popup x:Name="SyncPopup" PlacementTarget="{Binding ElementName=SyncButton}"
-               Placement="Bottom" HorizontalOffset="-260" VerticalOffset="6"
-               StaysOpen="True" AllowsTransparency="True">
-            <Border Width="348" Padding="12,10" Background="#F2111821"
-                    BorderBrush="#3B4858" BorderThickness="1" CornerRadius="9">
-                <StackPanel TextElement.Foreground="#C7D0DA" TextElement.FontSize="12">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="닫기" Padding="10,3" Margin="6,0,0,0"
-                                Click="SyncCloseButton_Click" />
-                        <Button x:Name="SyncStartStopButton" DockPanel.Dock="Right" MinWidth="54"
-                                AutomationProperties.Name="동기화 시작 또는 정지"
-                                Click="SyncStartStopButton_Click" />
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="SOOP 재생 동기화" FontSize="14" FontWeight="SemiBold" Foreground="White" />
-                                <TextBlock x:Name="SyncGroupStateText" Foreground="#8FC7FF" />
-                            </StackPanel>
-                            <Thumb Cursor="SizeAll" ToolTip="드래그하여 이동" DragDelta="SyncGrip_DragDelta" Opacity="0" />
-                        </Grid>
-                    </DockPanel>
-                    <DockPanel Margin="0,8,0,6">
-                        <TextBlock x:Name="SyncReadyText" />
-                        <TextBlock x:Name="SyncEffectiveDelayText" HorizontalAlignment="Right" Foreground="#8FC7FF" />
-                    </DockPanel>
-                    <CheckBox x:Name="SyncAudioAlignmentCheckBox"
-                              Margin="0,0,0,6"
-                              Foreground="#C7D0DA"
-                              FontSize="11"
-                              IsChecked="True"
-                              Content="같은 소리가 들리면 소리로 정밀 보정"
-                              ToolTip="같은 경기·같은 게임처럼 공통 소리가 있는 방송끼리 수십 ms 단위로 맞춥니다. 엉뚱하게 맞춰지면 끄세요."
-                              Click="SyncAudioAlignmentCheckBox_Click" />
+        <Popup x:Name="SyncDelayPopup" PlacementTarget="{Binding ElementName=SyncDelaySettingsButton}"
+               Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
+               Closed="SyncDelayPopup_Closed">
+            <Border Padding="12,10" Background="#111821" BorderBrush="#43536A" BorderThickness="1" CornerRadius="6">
+                <StackPanel TextElement.Foreground="#F3F6FA">
                     <DockPanel>
                         <TextBlock Text="최소 안전 딜레이" VerticalAlignment="Center" />
                         <TextBlock x:Name="SyncMinimumSafetyText" DockPanel.Dock="Right" Width="48"
-                                   TextAlignment="Right" VerticalAlignment="Center" Foreground="White" />
+                                   TextAlignment="Right" VerticalAlignment="Center" />
                         <Slider x:Name="SyncMinimumSafetySlider" Margin="8,0,0,0"
                                 Minimum="1500" Maximum="15000" TickFrequency="500" SmallChange="100" LargeChange="1000"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
                                 AutomationProperties.Name="최소 안전 딜레이" ValueChanged="SyncMinimumSafetySlider_ValueChanged" />
                     </DockPanel>
-                    <DockPanel x:Name="SyncHiddenMembersPanel" Visibility="Collapsed" Margin="0,6,0,0">
-                        <Button DockPanel.Dock="Right" Content="모두 제거" Padding="8,2"
-                                ToolTip="화면 밖이거나 SOOP 방송이 아닌 멤버만 그룹에서 제거"
-                                Click="SyncRemoveHiddenMembers_Click" />
-                        <TextBlock x:Name="SyncHiddenMembersText" Foreground="#F4C56A" VerticalAlignment="Center" />
-                    </DockPanel>
                     <TextBlock x:Name="SyncControlModeText" Margin="0,6,0,0" Foreground="#AEB8C4" FontSize="11"
-                               Text="방송 위에서 추가·조절 · 제목을 끌어 이 창 이동&#10;휠 ±0.1초 · Shift + 휠 ±0.5초 · Esc 닫기" />
-                    <TextBlock x:Name="SyncNoticeText" Foreground="#F4C56A" FontSize="11" TextWrapping="Wrap" />
+                               Text="←/→ ±0.1초 · Ctrl ±0.5초 · Shift ±1.0초 · 휠 ±0.1초" />
                 </StackPanel>
             </Border>
         </Popup>

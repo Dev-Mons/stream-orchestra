@@ -129,6 +129,7 @@ public partial class MainWindow : Window
         };
         Deactivated += (_, _) =>
         {
+            ExitSyncMode();
             SetRemoveModeActive(false);
             SetSwapModeActive(false);
             if (_layoutCardMode == LayoutCardMode.Switch)
@@ -156,9 +157,9 @@ public partial class MainWindow : Window
     private void HandleShortcutKeyEvent(KeyEventArgs e, bool pressed, bool isRepeat)
     {
         var resolvedKey = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (pressed && resolvedKey == Key.Escape && SyncPopup.IsOpen)
+        if (pressed && resolvedKey == Key.Escape && _isSyncEditMode)
         {
-            SyncPopup.IsOpen = false;
+            ExitSyncMode();
             e.Handled = true;
             return;
         }
@@ -178,6 +179,19 @@ public partial class MainWindow : Window
             return;
         }
 
+        // WPF WebView2 forwards CoreWebView2Controller.AcceleratorKeyPressed through PreviewKeyDown.
+        // Handling it here also prevents the player from seeking with VK_LEFT / VK_RIGHT.
+        if (_isSyncEditMode && resolvedKey is Key.Left or Key.Right && !SyncMinimumSafetySlider.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            if (pressed)
+            {
+                _selectedSlot?.AdjustSyncDelay(resolvedKey, Keyboard.Modifiers);
+            }
+
+            return;
+        }
+
         if (!ShortcutKeyResolver.TryResolveVirtualKey(e, out var virtualKey))
         {
             return;
@@ -190,7 +204,7 @@ public partial class MainWindow : Window
         }
 
         // Tab(포커스 이동)·Alt(메뉴 활성화)에 매핑된 단축키는 기본 동작을 막기 위해 이벤트를 소비한다.
-        if (virtualKey is ShortcutKeyResolver.VkTab or ShortcutKeyResolver.VkMenu)
+        if (action == ShortcutAction.SyncMode || virtualKey is ShortcutKeyResolver.VkTab or ShortcutKeyResolver.VkMenu)
         {
             e.Handled = true;
         }
@@ -201,8 +215,7 @@ public partial class MainWindow : Window
     // 화면 조작 동작을 활성/비활성한다(창 키 이벤트·WebView2 메시지 공용).
     private void ActivateAction(ShortcutAction action, bool pressed, bool isRepeat)
     {
-        if (SyncPopup.IsOpen && _shortcutSettings.GetKey(action).VirtualKey == ShortcutKeyResolver.VkShift &&
-            _slots.Any(slot => slot.IsOverSyncControls))
+        if (SuppressSyncModifier(_isSyncEditMode, action, _shortcutSettings.GetKey(action).VirtualKey))
         {
             return;
         }
@@ -252,11 +265,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private static bool SuppressSyncModifier(bool editing, ShortcutAction action, int virtualKey) =>
+        editing && action is ShortcutAction.Remove or ShortcutAction.Swap &&
+        virtualKey is ShortcutKeyResolver.VkControl or ShortcutKeyResolver.VkShift;
+
     private void OnSlotKeyStateChanged(int virtualKey, bool pressed)
     {
-        if (pressed && virtualKey == ShortcutSettings.VkEscape && SyncPopup.IsOpen)
+        if (pressed && virtualKey == ShortcutSettings.VkEscape && _isSyncEditMode)
         {
-            SyncPopup.IsOpen = false;
+            ExitSyncMode();
             return;
         }
 
@@ -1224,7 +1241,7 @@ public partial class MainWindow : Window
     {
         if (isActive)
         {
-            SyncPopup.IsOpen = false;
+            ExitSyncMode();
         }
 
         if (!isActive)
@@ -1304,7 +1321,7 @@ public partial class MainWindow : Window
     {
         if (isActive)
         {
-            SyncPopup.IsOpen = false;
+            ExitSyncMode();
         }
 
         // 레이아웃 카드 오버레이가 떠 있는 동안에는 교체 모드를 켜지 않는다.
@@ -1538,7 +1555,7 @@ public partial class MainWindow : Window
 
     private void ToggleDirectLayoutPicker()
     {
-        SyncPopup.IsOpen = false;
+        ExitSyncMode();
         if (_layoutTransitionCoordinator.IsRunning)
         {
             StatusTextBlock.Text = "레이아웃 전환이 진행 중입니다.";
@@ -2325,13 +2342,6 @@ public partial class MainWindow : Window
     private void RefreshOverlayPlacements()
     {
         _layoutCardPresenter.RefreshPlacement();
-        if (SyncPopup.IsOpen)
-        {
-            var offset = SyncPopup.HorizontalOffset;
-            SyncPopup.HorizontalOffset = offset + 0.01;
-            SyncPopup.HorizontalOffset = offset;
-        }
-
         foreach (var slot in _slots)
         {
             slot.RefreshOverlayPlacement();

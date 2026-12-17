@@ -280,8 +280,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         return new SlotRuntimeState(SlotId, CurrentStreamName, CurrentUrl, false, ProfileGroupId);
     }
 
+    private bool _isSelected;
+
     public void SetSelected(bool isSelected)
     {
+        _isSelected = isSelected;
+        UpdateSyncSelection();
     }
 
     public void SetMuted(bool isMuted, bool suppressQualityUpdate = false)

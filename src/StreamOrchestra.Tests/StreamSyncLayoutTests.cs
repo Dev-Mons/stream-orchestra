@@ -1,22 +1,43 @@
+using System.Reflection;
+using System.Windows.Input;
 using System.Xml.Linq;
+using StreamOrchestra.App;
+using StreamOrchestra.App.Models;
+using StreamOrchestra.App.Views;
 
 namespace StreamOrchestra.Tests;
 
 public sealed class StreamSyncLayoutTests
 {
     [Fact]
-    public void MainWindow_ProvidesToolbarSyncButtonAndControlPopup()
+    public void MainWindow_SharesCaptionRowAndOnlyPopsUpDelaySettings()
     {
         var document = XDocument.Load(GetAppPath("MainWindow.xaml"));
 
         Assert.Equal("Button", FindByName(document, "SyncButton").Name.LocalName);
         Assert.Equal("SyncButton_Click", Attribute(FindByName(document, "SyncButton"), "Click"));
-        Assert.Equal("Popup", FindByName(document, "SyncPopup").Name.LocalName);
+        var normal = FindByName(document, "NormalToolbarPanel");
+        var sync = FindByName(document, "SyncToolbarPanel");
+        Assert.Same(normal.Parent, sync.Parent);
+        Assert.Equal("34", Attribute(sync.Parent!, "Height"));
+        Assert.Equal("Collapsed", Attribute(sync, "Visibility"));
+        Assert.Equal("Right", Attribute(sync, "HorizontalAlignment"));
+        foreach (var name in new[] { "CloseButton", "MaximizeRestoreButton", "MinimizeButton" })
+        {
+            var button = FindByName(document, name);
+            Assert.Same(sync.Parent!.Parent, button.Parent);
+            Assert.Equal("Right", Attribute(button, "DockPanel.Dock"));
+        }
+
+        Assert.All(sync.Descendants().Where(e => e.Name.LocalName is "Button" or "CheckBox"),
+            e => Assert.Equal("True", Attribute(e, "WindowChrome.IsHitTestVisibleInChrome")));
+        Assert.Contains(sync.Descendants(), element => Attribute(element, "Click") == "SyncCloseButton_Click");
         Assert.Equal("SyncStartStopButton_Click", Attribute(FindByName(document, "SyncStartStopButton"), "Click"));
-        var popup = FindByName(document, "SyncPopup");
-        Assert.Equal("True", Attribute(popup, "StaysOpen"));
-        Assert.DoesNotContain(popup.Descendants(), element => element.Name.LocalName == "ScrollViewer");
-        Assert.Contains(popup.Descendants(), element => Attribute(element, "Click") == "SyncCloseButton_Click");
+        var popup = FindByName(document, "SyncDelayPopup");
+        Assert.Equal("False", Attribute(popup, "StaysOpen"));
+        Assert.Equal("SyncDelayPopup_Closed", Attribute(popup, "Closed"));
+        Assert.Contains(FindByName(document, "SyncMinimumSafetySlider"), popup.Descendants());
+        Assert.DoesNotContain(popup.Descendants(), element => element.Name.LocalName is "Button" or "CheckBox");
         Assert.Contains("Shift", Attribute(FindByName(document, "SyncControlModeText"), "Text"));
 
         var elements = document.Descendants().ToList();
@@ -29,11 +50,36 @@ public sealed class StreamSyncLayoutTests
         Assert.Contains("SyncMinimumSafetyText is null", code, StringComparison.Ordinal);
         Assert.DoesNotContain("슬롯 {member.SlotId}", code, StringComparison.Ordinal);
         Assert.DoesNotContain("학습 데이터", document.ToString(), StringComparison.Ordinal);
-        Assert.Contains("SyncPopup.Closed +=", code, StringComparison.Ordinal);
-        Assert.Contains("Deactivated += (_, _) => SyncPopup.IsOpen = false", code, StringComparison.Ordinal);
-        Assert.Contains("QueueSyncControlPopupToFront", code, StringComparison.Ordinal);
-        Assert.Contains("SyncPopupHwndTopmost", code, StringComparison.Ordinal);
-        Assert.Contains("SetSyncControlPopupWindowPos", code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Key.Left, ModifierKeys.None, -100)]
+    [InlineData(Key.Right, ModifierKeys.None, 100)]
+    [InlineData(Key.Left, ModifierKeys.Control, -500)]
+    [InlineData(Key.Right, ModifierKeys.Control, 500)]
+    [InlineData(Key.Left, ModifierKeys.Shift, -1000)]
+    [InlineData(Key.Right, ModifierKeys.Shift, 1000)]
+    [InlineData(Key.Left, ModifierKeys.Shift | ModifierKeys.Control, -1000)]
+    public void ArrowStep_UsesSignedMilliseconds(Key key, ModifierKeys modifiers, int expected)
+    {
+        var method = typeof(StreamSlotView).GetMethod("GetArrowStep", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+        Assert.Equal(expected, method.Invoke(null, [key, modifiers]));
+    }
+
+    [Theory]
+    [InlineData(true, ShortcutAction.Remove, 0x11, true)]
+    [InlineData(true, ShortcutAction.Swap, 0x10, true)]
+    [InlineData(false, ShortcutAction.Remove, 0x11, false)]
+    [InlineData(false, ShortcutAction.Swap, 0x10, false)]
+    [InlineData(true, ShortcutAction.Switch, 0x12, false)]
+    [InlineData(true, ShortcutAction.Swap, 0x58, false)]
+    public void ModifierSuppression_ReservesOnlySyncModifiersDuringEditing(
+        bool editing, ShortcutAction action, int key, bool expected)
+    {
+        var method = typeof(MainWindow).GetMethod("SuppressSyncModifier", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+        Assert.Equal(expected, method.Invoke(null, [editing, action, key]));
     }
 
     [Fact]
@@ -42,7 +88,7 @@ public sealed class StreamSyncLayoutTests
         var document = XDocument.Load(GetAppPath("MainWindow.xaml"));
         var panel = FindByName(document, "SyncHiddenMembersPanel");
         Assert.Equal("Collapsed", Attribute(panel, "Visibility"));
-        Assert.Contains(panel.Descendants(), element => Attribute(element, "Click") == "SyncRemoveHiddenMembers_Click");
+        Assert.Equal("SyncRemoveHiddenMembers_Click", Attribute(panel, "Click"));
 
         var code = File.ReadAllText(GetAppPath("MainWindow.xaml.cs"));
         var commit = code.IndexOf("private async Task ApplyRemovalAsync", StringComparison.Ordinal);
@@ -91,6 +137,8 @@ public sealed class StreamSyncLayoutTests
         Assert.Equal("True", Attribute(popup, "IsHitTestVisible"));
         Assert.Equal("True", Attribute(popup, "StaysOpen"));
         Assert.Contains("SlotBorder", Attribute(popup, "PlacementTarget"));
+        Assert.Equal("SyncControls_PreviewMouseLeftButtonDown",
+            Attribute(FindByName(document, "SyncStatusBorder"), "PreviewMouseLeftButtonDown"));
         Assert.Equal("SyncControls_PreviewMouseWheel", Attribute(FindByName(document, "SyncStatusBorder"), "PreviewMouseWheel"));
         Assert.Equal("TextBox", FindByName(document, "SyncDelayInput").Name.LocalName);
         Assert.Equal("SyncAddButton_Click", Attribute(FindByName(document, "SyncAddButton"), "Click"));
