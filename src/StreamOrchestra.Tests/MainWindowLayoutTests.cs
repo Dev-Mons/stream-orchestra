@@ -374,6 +374,57 @@ public sealed class MainWindowLayoutTests
     }
 
     [Fact]
+    public void SettingsMenu_ProvidesCacheCleanupThatKeepsLogin()
+    {
+        var document = LoadMainWindowDocument();
+        var settingsMenu = FindMenuItem(document, "설정");
+        var cacheCleanupItem = FindMenuItem(document, "캐시 정리...");
+        var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
+        var handler = codeBehind[
+            codeBehind.IndexOf("private async void CacheCleanupButton_Click", StringComparison.Ordinal)..
+            codeBehind.IndexOf("private Task<(BrowserDataGroupOption Option, long Bytes)[]> MeasureBrowserCacheUsageAsync", StringComparison.Ordinal)];
+
+        Assert.Equal("CacheCleanupButton_Click", GetAttribute(cacheCleanupItem, "Click"));
+        Assert.Contains(settingsMenu.Descendants(), element => element == cacheCleanupItem);
+        Assert.Contains("new BrowserDataClearOptions(ClearSiteData: false, ClearCache: true)", handler);
+        Assert.Contains("MessageBoxButton.YesNo", handler);
+        Assert.Contains("_browserCacheUsageService.GetCacheSizeBytes", codeBehind);
+    }
+
+    [Fact]
+    public void UpdateCheck_ExplainsDevBuildFailuresAndUnfinishedDownloads()
+    {
+        var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
+
+        // 개발 빌드에서 "이미 최신 버전"으로 잘못 안내하지 않는다.
+        Assert.Contains("case UpdateCheckOutcome.NotInstalled:", codeBehind);
+        Assert.Contains("개발 빌드로 실행 중이라 업데이트를 확인할 수 없습니다", codeBehind);
+        // 실패 원인을 상태줄에 보여주고 기록한다.
+        Assert.Contains("업데이트 확인에 실패했습니다: {DescribeUpdateError(result.Error)}", codeBehind);
+        Assert.Contains("TraceUpdateFailure(\"Automatic update check\", result.Error);", codeBehind);
+        // 다운로드가 진행되지 않으면 "다운로드 중..."을 남겨두지 않는다.
+        Assert.Contains("if (!restarting)", codeBehind);
+        Assert.Contains("은(는) 나중에 설치합니다.", codeBehind);
+    }
+
+    [Fact]
+    public void UpdateCheck_RunsPeriodicallyAndPromptsOncePerVersion()
+    {
+        var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
+        var closing = codeBehind[
+            codeBehind.IndexOf("private void MainWindow_Closing", StringComparison.Ordinal)..
+            codeBehind.IndexOf("private async void ApplyQualityPolicyButton_Click", StringComparison.Ordinal)];
+
+        Assert.Contains("timer.Tick += (_, _) => _ = RunAutomaticUpdateCheckAsync();", codeBehind);
+        Assert.Contains("_updateCheckTimer.Start();", codeBehind);
+        Assert.Contains("_updateCheckTimer.Stop();", closing);
+        // 이미 안내한 버전은 창 대신 상태줄로만 알린다.
+        Assert.Contains("if (_updateService.HasPromptBeenShown(result.Update.Version))", codeBehind);
+        Assert.Contains("설정 > 업데이트 확인에서 설치할 수 있습니다.", codeBehind);
+        Assert.Contains("_updateService.MarkPromptShown(update.Version);", codeBehind);
+    }
+
+    [Fact]
     public void CodeBehind_AutoSavesStateChangesWithoutDependingOnWindowClosing()
     {
         var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
@@ -407,6 +458,73 @@ public sealed class MainWindowLayoutTests
         Assert.Contains("SoopSlotReplacementReleaseDelay", codeBehind);
         Assert.Contains("ShouldReleaseSlotBeforeNavigation", codeBehind);
         Assert.Contains("IsSoopUrl", codeBehind);
+    }
+
+    [Fact]
+    public void CodeBehind_OpensSlotStreamInChromeWhenDroppedOutsideApp()
+    {
+        var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
+
+        Assert.Contains("slotView.DroppedOutsideApp += SlotView_DroppedOutsideApp;", codeBehind);
+        var handlerStart = codeBehind.IndexOf("private void SlotView_DroppedOutsideApp(StreamSlotView slot)", StringComparison.Ordinal);
+        Assert.True(handlerStart >= 0);
+        var handlerEnd = codeBehind.IndexOf("\n    private ", handlerStart + 1, StringComparison.Ordinal);
+        Assert.True(handlerEnd > handlerStart);
+        var handler = codeBehind[handlerStart..handlerEnd];
+
+        // 크롬 경로는 기존 외부 브라우저 탐색 서비스(사용자 지정 후보 포함)를 재사용한다.
+        Assert.Contains("new ExternalBrowserDiscoveryService(_presetStorageService.DataFolder).Discover()", handler);
+        Assert.Contains("_slotExternalBrowserService.CreatePlan(slot.CreateRuntimeState(), browsers)", handler);
+        // 빈 슬롯·주소 없음은 아무것도 열지 않고 상태줄로만 안내한다.
+        Assert.Contains("if (!plan.CanOpen)", handler);
+        Assert.Contains("StatusTextBlock.Text = plan.StatusMessage;", handler);
+        Assert.Contains("Process.Start(plan.StartInfo!)", handler);
+        Assert.Contains("Trace.WriteLine(", handler);
+        Assert.Contains("브라우저를 열지 못했습니다.", handler);
+        // 앱 안 드롭은 기존 교체 경로를 그대로 사용한다.
+        Assert.DoesNotContain("SwapSlotStreamsAsync", handler);
+    }
+
+    [Fact]
+    public void CodeBehind_MovesNewChromeWindowToDropMonitor()
+    {
+        var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
+        var handlerStart = codeBehind.IndexOf("private void SlotView_DroppedOutsideApp(StreamSlotView slot)", StringComparison.Ordinal);
+        Assert.True(handlerStart >= 0);
+        var handlerEnd = codeBehind.IndexOf("\n    private ", handlerStart + 1, StringComparison.Ordinal);
+        var handler = codeBehind[handlerStart..handlerEnd];
+
+        // 드롭한 모니터는 브라우저 탐색으로 시간이 지나기 전에 먼저 잡는다.
+        var captureIndex = handler.IndexOf("ChromeWindowPlacementWatcher.CaptureMonitorUnderCursor()", StringComparison.Ordinal);
+        Assert.True(captureIndex >= 0);
+        Assert.True(captureIndex < handler.IndexOf(".Discover()", StringComparison.Ordinal));
+        // 새 창이 뜨는 순간을 놓치지 않도록 크롬을 실행하기 전에 감시를 시작하고, 크롬일 때만 옮긴다.
+        var startIndex = handler.IndexOf("ChromeWindowPlacementWatcher.Start(plan.StartInfo!.FileName, dropMonitor", StringComparison.Ordinal);
+        Assert.True(startIndex >= 0);
+        Assert.True(startIndex < handler.IndexOf("Process.Start(plan.StartInfo!)", StringComparison.Ordinal));
+        Assert.Contains("plan.UsesChrome", handler);
+        Assert.Contains("_chromeWindowPlacementWatcher?.Dispose();", handler);
+    }
+
+    [Fact]
+    public void CodeBehind_ShowsReleaseNotesInUpdatePrompt()
+    {
+        var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
+        var promptStart = codeBehind.IndexOf("private async Task PromptForUpdateAsync(AvailableUpdate update)", StringComparison.Ordinal);
+        Assert.True(promptStart >= 0);
+        var promptEnd = codeBehind.IndexOf("MessageBox.Show(", promptStart, StringComparison.Ordinal);
+        Assert.True(promptEnd > promptStart);
+        var prompt = codeBehind[promptStart..promptEnd];
+
+        // MessageBox는 마크다운을 그리지 못하므로 일반 텍스트로 바꿔 넣고, 내역이 없으면 칸을 생략한다.
+        Assert.Contains("ReleaseNotesFormatter.ToPlainText(update.ReleaseNotes)", prompt);
+        Assert.Contains("releaseNotes is null ? \"\" : $\"변경 내역:\\n{releaseNotes}\\n\\n\"", prompt);
+        Assert.True(
+            prompt.IndexOf("새 버전 {update.Version}", StringComparison.Ordinal) <
+            prompt.IndexOf("변경 내역:", StringComparison.Ordinal));
+        Assert.True(
+            prompt.IndexOf("변경 내역:", StringComparison.Ordinal) <
+            prompt.IndexOf("지금 업데이트하시겠습니까?", StringComparison.Ordinal));
     }
 
     private static string GetMainWindowCodeBehindPath()

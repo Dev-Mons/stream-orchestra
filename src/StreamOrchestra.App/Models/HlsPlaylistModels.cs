@@ -100,6 +100,11 @@ public sealed record HlsSegment
     public DateTimeOffset? ProgramDateTimeUtc { get; init; }
 
     public bool ProgramDateTimeHasTimezone { get; init; }
+
+    /// <summary>
+    /// SOOP 전용 <c>#CUSTOM-WRAPPED-AT</c> 값. 서버가 이 조각의 포장을 끝낸 시각이라 조각의 끝에 해당한다.
+    /// </summary>
+    public DateTimeOffset? WrappedAtUtc { get; init; }
 }
 
 public sealed record HlsVariant
@@ -185,6 +190,12 @@ public sealed record HlsPlaylistDocument
     public IReadOnlyList<HlsPart> TrailingParts { get; init; } = [];
 
     public IReadOnlyList<HlsPrivateExtension> PrivateExtensions { get; init; } = [];
+
+    /// <summary>
+    /// SOOP 전용 <c>#EXT-X-FIRST-SEGMENT-TIMESTAMP</c>를 초로 바꾼 값(원본은 100ns 단위).
+    /// 첫 조각이 시작하는 방송 내부 시각이며, 방송마다 기준점이 달라 방송끼리 직접 비교할 수는 없다.
+    /// </summary>
+    public double? FirstSegmentStreamTimeSeconds { get; init; }
 
     public IReadOnlyList<HlsPreloadHint> PreloadHints { get; init; } = [];
 

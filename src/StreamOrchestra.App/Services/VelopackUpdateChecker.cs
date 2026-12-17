@@ -13,6 +13,8 @@ public sealed class VelopackUpdateChecker : IUpdateChecker
         _manager = new UpdateManager(new GithubSource(repositoryUrl, null, false));
     }
 
+    public bool IsInstalled => _manager.IsInstalled;
+
     public async Task<AvailableUpdate?> CheckForUpdateAsync(CancellationToken cancellationToken = default)
     {
         if (!_manager.IsInstalled)
@@ -30,7 +32,9 @@ public sealed class VelopackUpdateChecker : IUpdateChecker
             return null;
         }
 
-        return new AvailableUpdate(info.TargetFullRelease.Version.ToString());
+        return new AvailableUpdate(
+            info.TargetFullRelease.Version.ToString(),
+            info.TargetFullRelease.NotesMarkdown);
     }
 
     public async Task<bool> DownloadUpdateAsync(CancellationToken cancellationToken = default)

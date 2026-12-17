@@ -17,6 +17,34 @@ public sealed class StreamSyncCoordinator
     private static readonly TimeSpan RecoveryTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan StableWindow = TimeSpan.FromSeconds(60);
 
+    // 정밀 시계(조각 번호로 맞춘 고정 오프셋)가 있는 방송에만 쓰는 촘촘한 보정 값들.
+    private const double PreciseDeadbandMs = 25;
+    private const double PreciseRateGainPerSecond = 0.08;
+    private const double PreciseMaximumRateDelta = 0.04;
+    private const double PreciseSeekThresholdMs = 1000;
+    private const int PreciseSeekConfirmTicks = 3;
+    private const double PreciseSeekBufferMarginSeconds = 0.5;
+    private const double GroupLagSmoothing = 0.02;
+    private const double GroupLagResetMs = 10000;
+    private const int GroupLagWindow = 21;
+
+    // 목표 위치에서 각 방송이 실제로 확보하는 버퍼를 보고 그룹 전체를 조금 더 늦추거나 당긴다.
+    // 서버 포장 시각과 플레이어가 조각을 받는 시각 사이에는 방송·CDN마다 다른 지연이 있기 때문이다.
+    private const double HeadroomMinimumMs = 1500;
+    private const double HeadroomComfortMs = 3500;
+    private const double HeadroomRaiseStepMs = 15;
+    private const double HeadroomLowerStepMs = 3;
+    private const double HeadroomMaximumExtraMs = 8000;
+    private const int HeadroomWindow = 16;
+
+    // 방송의 시계가 PC 시계와 미세하게 다르면 비례 보정만으로는 일정한 오차가 남는다. 그 몫을 따로 쌓는다.
+    private const double PreciseTrimGainPerTick = 0.004;
+    private const double PreciseTrimLimit = 0.01;
+    private const double PreciseTrimErrorLimitMs = 300;
+    private static readonly TimeSpan PreciseSeekCooldown = TimeSpan.FromSeconds(6);
+    private static readonly TimeSpan AudioAnalysisInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan PreciseTimelineFreshness = TimeSpan.FromSeconds(12);
+
     private readonly IReadOnlyDictionary<int, IStreamSyncTarget> _targets;
     private readonly Dictionary<int, MemberRuntime> _members = [];
     private readonly DispatcherTimer _timer;
@@ -29,6 +57,17 @@ public sealed class StreamSyncCoordinator
     private bool _pausedForRecovery;
     private int _minimumSafetyDelayMs = SyncPresetNormalizationService.DefaultMinimumSafetyDelayMs;
     private int _effectiveSafetyDelayMs = SyncPresetNormalizationService.DefaultMinimumSafetyDelayMs;
+    private double? _groupLagMs;
+    private readonly Queue<double> _recentGroupLags = new();
+    private readonly Queue<double> _recentHeadrooms = new();
+    private double _headroomExtraMs;
+    private bool _audioAnalysisRunning;
+    private DateTimeOffset _lastAudioAnalysisAtUtc = DateTimeOffset.MinValue;
+    private int? _audioReferenceSlotId;
+
+    // 환경 변수 STREAM_ORCHESTRA_SYNC_TRACE에 파일 경로를 주면 1초마다 동기화 상태를 한 줄씩 남긴다.
+    private readonly string? _tracePath = Environment.GetEnvironmentVariable("STREAM_ORCHESTRA_SYNC_TRACE");
+    private DateTimeOffset _lastTraceAtUtc = DateTimeOffset.MinValue;
 
     public StreamSyncCoordinator(
         IEnumerable<IStreamSyncTarget> targets,
@@ -40,6 +79,50 @@ public sealed class StreamSyncCoordinator
         _monotonicFrequency = monotonicFrequency > 0 ? monotonicFrequency : Stopwatch.Frequency;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _timer.Tick += async (_, _) => await RunTimerTickAsync();
+        foreach (var source in _targets.Values.OfType<ISyncAudioSource>())
+        {
+            source.SyncAudioChunkReceived += ReceiveAudioChunk;
+        }
+    }
+
+    /// <summary>끄면 소리 비교를 멈추고 서버 시각만으로 맞춘다. 이미 구한 보정값도 버린다.</summary>
+    public bool IsAudioAlignmentEnabled { get; private set; } = true;
+
+    public void SetAudioAlignmentEnabled(bool enabled)
+    {
+        if (IsAudioAlignmentEnabled == enabled)
+        {
+            return;
+        }
+
+        IsAudioAlignmentEnabled = enabled;
+        foreach (var member in _members.Values)
+        {
+            member.ResetAudio();
+        }
+
+        ApplyAudioCapture();
+        StateChanged?.Invoke();
+    }
+
+    private void ReceiveAudioChunk(int slotId, SyncAudioChunk chunk)
+    {
+        if (IsEnabled && IsAudioAlignmentEnabled && _members.TryGetValue(slotId, out var member))
+        {
+            member.Audio.Add(chunk);
+        }
+    }
+
+    private void ApplyAudioCapture()
+    {
+        foreach (var (slotId, target) in _targets)
+        {
+            if (target is ISyncAudioSource source)
+            {
+                source.SetSyncAudioCapture(
+                    IsEnabled && IsAudioAlignmentEnabled && _members.ContainsKey(slotId));
+            }
+        }
     }
 
     public event Action? StateChanged;
@@ -114,6 +197,7 @@ public sealed class StreamSyncCoordinator
             _members[slotId].IsTemporarilyExcluded = true;
             _members[slotId].RejoinReadyTicks = 0;
         }
+        ApplyAudioCapture();
         StateChanged?.Invoke();
         return true;
     }
@@ -125,6 +209,7 @@ public sealed class StreamSyncCoordinator
             return false;
         }
 
+        ApplyAudioCapture();
         await target.ExecuteSyncCommandAsync(new SyncCommand(SyncCommandType.ResetRate));
         if (_pausedForRecovery)
         {
@@ -216,6 +301,8 @@ public sealed class StreamSyncCoordinator
         member.ManualDelayMs = 0;
         member.LastErrorMs = null;
         member.ForceUserSeek = false;
+        // 다른 방송이 되었으니 이전 방송에서 구한 소리 보정은 맞지 않는다.
+        member.ResetAudio();
         return true;
     }
 
@@ -240,8 +327,17 @@ public sealed class StreamSyncCoordinator
             member.RejoinReadyTicks = 0;
             member.LastErrorMs = null;
             member.ForceUserSeek = member.ManualDelayMs != 0;
+            member.LargeErrorTicks = 0;
+            member.LastAutoSeekAtUtc = null;
+            member.RateTrim = 0;
+            member.Audio.Clear();
         }
 
+        _groupLagMs = null;
+        _recentGroupLags.Clear();
+        _recentHeadrooms.Clear();
+        _headroomExtraMs = 0;
+        ApplyAudioCapture();
         _effectiveSafetyDelayMs = CalculateBaseSafetyDelay(now, GetControllableMembers(now));
         _timer.Start();
         StateChanged?.Invoke();
@@ -257,6 +353,7 @@ public sealed class StreamSyncCoordinator
         _startedAtUtc = null;
         _recoveryStartedAtUtc = null;
         _stableSinceUtc = null;
+        ApplyAudioCapture();
 
         var resumePausedMembers = _pausedForRecovery;
         _pausedForRecovery = false;
@@ -348,7 +445,90 @@ public sealed class StreamSyncCoordinator
 
         var firstAlignment = RuntimeState is SyncRuntimeState.Preparing or SyncRuntimeState.Waiting;
         await AlignMembersAsync(now, active, resumeAfter: firstAlignment);
+        ScheduleAudioAnalysis(now, active);
     }
+
+    /// <summary>
+    /// 정밀 시계가 있는 방송들 가운데 슬롯 번호가 가장 작은 것을 기준으로, 나머지의 소리가 기준과
+    /// 얼마나 어긋나는지 잰다. 계산은 화면을 막지 않도록 다른 스레드에서 하고 결과만 돌아와서 반영한다.
+    /// </summary>
+    private void ScheduleAudioAnalysis(DateTimeOffset now, IReadOnlyList<ControllableMember> active)
+    {
+        if (!IsAudioAlignmentEnabled || _audioAnalysisRunning ||
+            now - _lastAudioAnalysisAtUtc < AudioAnalysisInterval)
+        {
+            return;
+        }
+
+        var precise = active
+            .Select(item => (item.Member, Offset: GetPreciseOffset(item.Target, now)))
+            .Where(item => item.Offset is not null)
+            .OrderBy(item => item.Member.SlotId)
+            .ToArray();
+        if (precise.Length < 2)
+        {
+            return;
+        }
+
+        var reference = precise[0];
+        if (_audioReferenceSlotId != reference.Member.SlotId)
+        {
+            // 기준이 바뀌면 진행 중이던 확인 횟수는 버린다. 이미 적용한 보정값은 그대로 둔다.
+            _audioReferenceSlotId = reference.Member.SlotId;
+            foreach (var item in precise)
+            {
+                item.Member.AudioTracker.ClearPending();
+            }
+        }
+
+        var referenceFrames = reference.Member.Audio.Snapshot();
+        var referenceCorrection = reference.Member.AudioTracker.OffsetMs ?? 0;
+        var jobs = precise.Skip(1).Select(item => (
+            item.Member,
+            Frames: item.Member.Audio.Snapshot(),
+            Offset: item.Offset!.Value,
+            CenterLagMs: referenceCorrection - (item.Member.AudioTracker.OffsetMs ?? 0),
+            RangeMs: item.Member.AudioTracker.SearchRangeMs(now))).ToArray();
+        _audioAnalysisRunning = true;
+        _lastAudioAnalysisAtUtc = now;
+        _ = RunAudioAnalysisAsync();
+
+        async Task RunAudioAnalysisAsync()
+        {
+            try
+            {
+                var matches = await Task.Run(() => jobs.Select(job => SyncAudioCorrelator.Match(
+                    referenceFrames,
+                    reference.Offset!.Value,
+                    job.Frames,
+                    job.Offset,
+                    job.CenterLagMs,
+                    job.RangeMs)).ToArray());
+                for (var index = 0; index < jobs.Length; index++)
+                {
+                    // 추적기는 "기준의 보정 − 시차"를 이 방송의 보정으로 삼는다.
+                    var match = matches[index];
+                    jobs[index].Member.AudioTracker.Add(
+                        match is null ? null : match with { LagMs = match.LagMs - referenceCorrection },
+                        now);
+                    jobs[index].Member.LastAudioScore = match?.Score;
+                }
+            }
+            catch
+            {
+                // 분석 실패는 동기화를 멈출 이유가 아니다. 다음 주기에 다시 시도한다.
+            }
+            finally
+            {
+                _audioAnalysisRunning = false;
+            }
+        }
+    }
+
+    private double? GetPreciseOffset(IStreamSyncTarget target, DateTimeOffset now) =>
+        GetFreshTimeline(target, now) is { IsMediaOffsetPrecise: true, MediaToUtcOffsetMs: { } offset }
+            ? offset
+            : null;
 
     public SyncGroupViewState CreateViewState(DateTimeOffset? nowOverride = null)
     {
@@ -393,7 +573,9 @@ public sealed class StreamSyncCoordinator
         _tickInProgress = true;
         try
         {
-            await TickAsync(DateTimeOffset.UtcNow);
+            var now = DateTimeOffset.UtcNow;
+            await TickAsync(now);
+            WriteTrace(now);
         }
         finally
         {
@@ -560,12 +742,29 @@ public sealed class StreamSyncCoordinator
     {
         var baseSafety = CalculateBaseSafetyDelay(now, active);
         _effectiveSafetyDelayMs = Math.Max(_effectiveSafetyDelayMs, baseSafety);
-        var absoluteEdges = active
-            .Select(item => GetFreshTimeline(item.Target, now))
-            .Where(timeline => timeline is not null)
-            .Select(timeline => ProjectEdgeUtcMs(timeline!, now))
+        var timelines = active
+            .Select(item => (item.Member, Timeline: GetFreshTimeline(item.Target, now)))
+            .Where(item => item.Timeline is not null)
+            .ToArray();
+        var absoluteEdges = timelines
+            .Select(item => ProjectEdgeUtcMs(item.Timeline!, now) + GetAudioCorrectionMs(item.Member, item.Timeline))
             .ToArray();
         var commonEdgeUtcMs = absoluteEdges.Length == 0 ? (double?)null : absoluteEdges.Min();
+        var isPreciseGroup = commonEdgeUtcMs is not null &&
+                             timelines.All(item => item.Timeline!.IsMediaOffsetPrecise);
+        if (isPreciseGroup)
+        {
+            commonEdgeUtcMs = SmoothCommonEdge(now, commonEdgeUtcMs!.Value);
+        }
+        else
+        {
+            _groupLagMs = null;
+            _recentGroupLags.Clear();
+            _recentHeadrooms.Clear();
+            _headroomExtraMs = 0;
+        }
+
+        double? minimumHeadroomMs = null;
         var hasEstimatedMember = false;
         var errors = new List<double>();
         var commands = new List<(MemberRuntime Member, SyncCommand Command, Task<SyncCommandResult> Task)>();
@@ -584,6 +783,12 @@ public sealed class StreamSyncCoordinator
             item.Member.LastErrorMs = errorMs;
             errors.Add(errorMs);
             hasEstimatedMember |= timeline is null;
+            if (isPreciseGroup && item.Snapshot.BufferSec is { } bufferSec)
+            {
+                // 지금 버퍼 + 목표까지 남은 거리 = 목표 위치에 가 있을 때의 버퍼.
+                var headroom = bufferSec * 1000 + errorMs;
+                minimumHeadroomMs = Math.Min(minimumHeadroomMs ?? headroom, headroom);
+            }
 
             if (item.Snapshot.Buffering)
             {
@@ -592,11 +797,14 @@ public sealed class StreamSyncCoordinator
 
             var userSeekRequested = item.Member.ForceUserSeek;
             item.Member.ForceUserSeek = false;
+            var isPrecise = timeline?.IsMediaOffsetPrecise == true;
             var isUserInitiatedSeek = userSeekRequested &&
-                                      Math.Abs(errorMs) > CorrectionDeadbandMs;
+                                      Math.Abs(errorMs) > (isPrecise ? PreciseDeadbandMs : CorrectionDeadbandMs);
             var command = isUserInitiatedSeek
                 ? new SyncCommand(SyncCommandType.Seek, target.Value)
-                : CalculateCorrection(errorMs);
+                : isPrecise
+                    ? CalculatePreciseCorrection(item, errorMs, target.Value, now)
+                    : CalculateCorrection(errorMs);
 
             if (command.Type == SyncCommandType.Seek)
             {
@@ -615,6 +823,7 @@ public sealed class StreamSyncCoordinator
             commands.Add((item.Member, command, item.Target.ExecuteSyncCommandAsync(command)));
         }
 
+        UpdateHeadroom(minimumHeadroomMs);
         if (commands.Count > 0)
         {
             var results = await Task.WhenAll(commands.Select(item => item.Task));
@@ -670,7 +879,144 @@ public sealed class StreamSyncCoordinator
         UpdateStableSafety(now, baseSafety, errors);
         UpdateBadges(now);
         StateChanged?.Invoke();
+        foreach (var member in _members.Values)
+        {
+            member.LastCommand = commands.FirstOrDefault(item => item.Member == member).Command;
+        }
     }
+
+    private void WriteTrace(DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(_tracePath) || now - _lastTraceAtUtc < TimeSpan.FromSeconds(1))
+        {
+            return;
+        }
+
+        _lastTraceAtUtc = now;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var members = _members.Values.OrderBy(member => member.SlotId).Select(member =>
+        {
+            var target = _targets[member.SlotId];
+            var timeline = GetFreshTimeline(target, now);
+            var snapshot = target.LatestSyncSnapshot;
+            return string.Create(culture,
+                $"[{member.SlotId} {(timeline?.IsMediaOffsetPrecise == true ? "precise" : timeline?.Source.ToString() ?? "none")} " +
+                $"err={member.LastErrorMs:0} cmd={member.LastCommand?.Type}:{member.LastCommand?.Value:0.###} " +
+                $"ct={snapshot?.CurrentTime:0.00} buf={snapshot?.BufferSec:0.0} rate={snapshot?.PlaybackRate:0.###} " +
+                $"paused={snapshot?.Paused} excl={member.IsTemporarilyExcluded} " +
+                $"audio={member.AudioTracker.OffsetMs:0} score={member.LastAudioScore:0.00} " +
+                $"frames={member.Audio.FrameCount} ref={member.SlotId == _audioReferenceSlotId}]");
+        });
+        try
+        {
+            System.IO.File.AppendAllText(
+                _tracePath,
+                string.Create(culture, $"{now:HH:mm:ss.fff} {RuntimeState} safety={_effectiveSafetyDelayMs} lag={_groupLagMs:0} extra={_headroomExtraMs:0} ") +
+                string.Join(" ", members) + Environment.NewLine);
+        }
+        catch
+        {
+            // 진단 기록 실패가 동기화를 방해하면 안 된다.
+        }
+    }
+
+    /// <summary>
+    /// 공통 엣지는 재생목록이 올 때마다 수백 ms씩 흔들리고, 한 방송의 재생목록이 잠깐 늦으면 조각 하나
+    /// (약 2초)만큼 통째로 물러난다. 그대로 따라가면 모든 방송이 함께 배속을 출렁이게 된다.
+    /// 그래서 "현재 시각 − 엣지"의 최근 가운데 값을 느리게 따라간다. 잠깐 늦는 동안은 안전 딜레이가
+    /// 버퍼로 받아 주고, 계속 늦으면 목표가 천천히 옮겨 간다.
+    /// </summary>
+    private double SmoothCommonEdge(DateTimeOffset now, double rawEdgeUtcMs)
+    {
+        var nowMs = (double)now.ToUnixTimeMilliseconds();
+        var rawLag = nowMs - rawEdgeUtcMs;
+        if (_groupLagMs is not { } lag || Math.Abs(rawLag - lag) > GroupLagResetMs)
+        {
+            _recentGroupLags.Clear();
+            _groupLagMs = rawLag;
+            return rawEdgeUtcMs;
+        }
+
+        _recentGroupLags.Enqueue(rawLag);
+        while (_recentGroupLags.Count > GroupLagWindow)
+        {
+            _recentGroupLags.Dequeue();
+        }
+
+        var ordered = _recentGroupLags.Order().ToArray();
+        _groupLagMs = lag + (ordered[ordered.Length / 2] - lag) * GroupLagSmoothing;
+        return nowMs - _groupLagMs.Value - _headroomExtraMs;
+    }
+
+    private void UpdateHeadroom(double? minimumHeadroomMs)
+    {
+        if (minimumHeadroomMs is not { } headroom)
+        {
+            return;
+        }
+
+        _recentHeadrooms.Enqueue(headroom);
+        while (_recentHeadrooms.Count > HeadroomWindow)
+        {
+            _recentHeadrooms.Dequeue();
+        }
+
+        // 버퍼는 조각이 들어올 때마다 톱니처럼 오르내리므로 최근 구간의 바닥을 본다.
+        var floor = _recentHeadrooms.Min();
+        if (floor < HeadroomMinimumMs)
+        {
+            _headroomExtraMs = Math.Min(HeadroomMaximumExtraMs, _headroomExtraMs + HeadroomRaiseStepMs);
+        }
+        else if (floor > HeadroomComfortMs && _recentHeadrooms.Count == HeadroomWindow)
+        {
+            _headroomExtraMs = Math.Max(0, _headroomExtraMs - HeadroomLowerStepMs);
+        }
+    }
+
+    /// <summary>
+    /// 큰 오차는 버퍼 안에서 한 번 건너뛰고, 작은 오차는 오차에 비례한 배속으로 줄인다.
+    /// 건너뛰기는 같은 방향의 큰 오차가 연속으로 확인되고 직전 건너뛰기에서 충분히 지났을 때만 한다.
+    /// </summary>
+    private static SyncCommand CalculatePreciseCorrection(
+        ControllableMember item,
+        double errorMs,
+        double mediaTarget,
+        DateTimeOffset now)
+    {
+        var member = item.Member;
+        member.LargeErrorTicks = Math.Abs(errorMs) >= PreciseSeekThresholdMs ? member.LargeErrorTicks + 1 : 0;
+        if (member.LargeErrorTicks >= PreciseSeekConfirmTicks &&
+            (member.LastAutoSeekAtUtc is not { } lastSeek || now - lastSeek >= PreciseSeekCooldown) &&
+            SyncMediaRangePolicy.IsHighConfidenceSeekTargetValid(
+                item.Snapshot,
+                mediaTarget,
+                PreciseSeekBufferMarginSeconds))
+        {
+            member.LargeErrorTicks = 0;
+            member.LastAutoSeekAtUtc = now;
+            return new SyncCommand(SyncCommandType.Seek, mediaTarget);
+        }
+
+        if (Math.Abs(errorMs) <= PreciseTrimErrorLimitMs)
+        {
+            member.RateTrim = Math.Clamp(
+                member.RateTrim - errorMs / 1000 * PreciseTrimGainPerTick,
+                -PreciseTrimLimit,
+                PreciseTrimLimit);
+        }
+
+        var proportional = Math.Abs(errorMs) <= PreciseDeadbandMs
+            ? 0
+            : -errorMs / 1000 * PreciseRateGainPerSecond;
+        var delta = Math.Clamp(
+            member.RateTrim + proportional,
+            -PreciseMaximumRateDelta,
+            PreciseMaximumRateDelta);
+        return new SyncCommand(SyncCommandType.SetRate, Math.Round(1 + delta, 3));
+    }
+
+    private static double GetAudioCorrectionMs(MemberRuntime member, TimelineObservation? timeline) =>
+        timeline?.IsMediaOffsetPrecise == true ? member.AudioTracker.OffsetMs ?? 0 : 0;
 
     private double? CalculateMediaTarget(
         ControllableMember item,
@@ -681,7 +1027,8 @@ public sealed class StreamSyncCoordinator
         var manualDelaySec = item.Member.ManualDelayMs / 1000d;
         if (timeline is not null && commonEdgeUtcMs is not null)
         {
-            var mediaToUtcOffsetMs = ResolveMediaToUtcOffset(timeline, item.Snapshot);
+            var mediaToUtcOffsetMs = ResolveMediaToUtcOffset(timeline, item.Snapshot) +
+                                     GetAudioCorrectionMs(item.Member, timeline);
             var snapshotAgeMs = Math.Max(0, (now - item.Snapshot.ObservedAtUtc).TotalMilliseconds);
             var commonEdgeAtSnapshotUtcMs = commonEdgeUtcMs.Value - snapshotAgeMs;
             var mappedTarget = (commonEdgeAtSnapshotUtcMs - _effectiveSafetyDelayMs - mediaToUtcOffsetMs) / 1000 -
@@ -701,6 +1048,11 @@ public sealed class StreamSyncCoordinator
         TimelineObservation timeline,
         SyncMemberSnapshot snapshot)
     {
+        if (timeline is { IsMediaOffsetPrecise: true, MediaToUtcOffsetMs: { } preciseOffset })
+        {
+            return preciseOffset;
+        }
+
         var edgeUtcMs = ProjectEdgeUtcMs(timeline, snapshot.ObservedAtUtc);
         if (timeline.MediaToUtcOffsetMs is { } parsedOffset && snapshot.SeekableEnd is { } seekableEnd)
         {
@@ -850,10 +1202,17 @@ public sealed class StreamSyncCoordinator
         return isFresh ? timeline : null;
     }
 
-    private static TimeSpan GetTimelineFreshness(TimelineObservation timeline) =>
-        double.IsFinite(timeline.StaleAfterSeconds) && timeline.StaleAfterSeconds > 0
+    private static TimeSpan GetTimelineFreshness(TimelineObservation timeline)
+    {
+        var freshness = double.IsFinite(timeline.StaleAfterSeconds) && timeline.StaleAfterSeconds > 0
             ? TimeSpan.FromSeconds(timeline.StaleAfterSeconds)
             : TimelineFreshness;
+        // 정밀 오프셋은 고정값이라 재생목록이 몇 초 늦어도 그대로 유효하다. 잠깐 늦었다고 추정 모드로
+        // 떨어뜨리면 목표가 크게 튄다.
+        return timeline.IsMediaOffsetPrecise && freshness < PreciseTimelineFreshness
+            ? PreciseTimelineFreshness
+            : freshness;
+    }
 
     private bool IsSnapshotFresh(SyncMemberSnapshot snapshot, DateTimeOffset now)
     {
@@ -913,7 +1272,15 @@ public sealed class StreamSyncCoordinator
                 ? "복구 대기"
                 : source == SyncTimelineSource.LiveEdgeEstimate
                     ? "추정"
-                    : "플랫폼 시각";
+                    : timeline?.IsMediaOffsetPrecise != true
+                        ? "플랫폼 시각"
+                        : member.SlotId == _audioReferenceSlotId && IsAudioAlignmentEnabled
+                            ? "소리 기준"
+                            : member.AudioTracker.OffsetMs is not { } audioOffset
+                                ? "서버 시각"
+                                : member.AudioTracker.IsTracking(now)
+                                    ? $"소리 보정 {audioOffset:+0;-0}ms"
+                                    : $"소리 보정 유지 {audioOffset:+0;-0}ms";
 
         return new SyncMemberViewState(
             member.SlotId,
@@ -992,6 +1359,27 @@ public sealed class StreamSyncCoordinator
         public bool IsTemporarilyExcluded { get; set; }
 
         public int RejoinReadyTicks { get; set; }
+
+        public int LargeErrorTicks { get; set; }
+
+        public double RateTrim { get; set; }
+
+        public DateTimeOffset? LastAutoSeekAtUtc { get; set; }
+
+        public SyncAudioFeatureBuffer Audio { get; } = new();
+
+        public SyncAudioOffsetTracker AudioTracker { get; } = new();
+
+        public double? LastAudioScore { get; set; }
+
+        public SyncCommand? LastCommand { get; set; }
+
+        public void ResetAudio()
+        {
+            Audio.Clear();
+            AudioTracker.Reset();
+            LastAudioScore = null;
+        }
     }
 
     private sealed record ControllableMember(

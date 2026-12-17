@@ -137,6 +137,12 @@ public partial class MainWindow
         RefreshSyncUi();
     }
 
+    private void SyncAudioAlignmentCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        _syncCoordinator?.SetAudioAlignmentEnabled(SyncAudioAlignmentCheckBox.IsChecked == true);
+        RefreshSyncUi();
+    }
+
     private void SyncMinimumSafetySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_isRefreshingSyncUi || SyncMinimumSafetyText is null)

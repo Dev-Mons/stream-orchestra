@@ -30,7 +30,8 @@ public enum SyncTimelineSource
 {
     None,
     ProgramDateTime,
-    LiveEdgeEstimate
+    LiveEdgeEstimate,
+    SegmentWrappedAt
 }
 
 public enum SyncCommandType
@@ -135,6 +136,12 @@ public sealed record TimelineObservation
     public DateTimeOffset EdgeUtc { get; init; }
 
     public double? MediaToUtcOffsetMs { get; init; }
+
+    /// <summary>
+    /// 참이면 <see cref="MediaToUtcOffsetMs"/>가 조각 번호와 버퍼 끝으로 맞춘 고정값이라
+    /// 재생 가능 범위와 대조하지 않고 그대로 믿는다.
+    /// </summary>
+    public bool IsMediaOffsetPrecise { get; init; }
 
     public double SegmentDurationSec { get; init; }
 

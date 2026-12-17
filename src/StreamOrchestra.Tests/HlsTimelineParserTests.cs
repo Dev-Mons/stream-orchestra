@@ -213,6 +213,97 @@ public sealed class HlsTimelineParserTests
     }
 
     [Fact]
+    public void SoopWrappedAtBecomesTailClockUsingMedianOfPerSegmentEdges()
+    {
+        var result = ParseFixture("private/soop-wrapped-at.m3u8");
+
+        Assert.All(result.Document.Segments, segment => Assert.NotNull(segment.WrappedAtUtc));
+        var timeline = Assert.IsType<TimelineObservation>(result.TimelineCandidate);
+        Assert.Equal(SyncTimelineSource.SegmentWrappedAt, timeline.Source);
+        // 조각별 끝 시각 추정: 12.485, 12.471, 12.444 → 가운데 값 12.471
+        Assert.Equal(
+            DateTimeOffset.Parse("2026-12-01T08:28:12.471Z"),
+            timeline.EdgeUtc,
+            TimeSpan.FromMilliseconds(1));
+        Assert.Equal(2.021, timeline.SegmentDurationSec, 3);
+    }
+
+    [Fact]
+    public void SoopWrappedAtIgnoresOneJitteryTailStamp()
+    {
+        var result = ParseText("""
+            #EXTM3U
+            #EXT-X-TARGETDURATION:2
+            #CUSTOM-WRAPPED-AT:2026-12-01T08:28:10.000Z
+            #EXTINF:2.0,
+            first.ts
+            #CUSTOM-WRAPPED-AT:2026-12-01T08:28:12.000Z
+            #EXTINF:2.0,
+            second.ts
+            #CUSTOM-WRAPPED-AT:2026-12-01T08:28:13.500Z
+            #EXTINF:2.0,
+            third.ts
+            """);
+
+        Assert.Equal(
+            DateTimeOffset.Parse("2026-12-01T08:28:14.000Z"),
+            result.TimelineCandidate!.EdgeUtc);
+    }
+
+    [Fact]
+    public void SoopWrappedAtAddsOnlySegmentsAfterTheAnchor()
+    {
+        var result = ParseText("""
+            #EXTM3U
+            #EXT-X-TARGETDURATION:2
+            #EXT-X-MEDIA-SEQUENCE:10
+            #CUSTOM-WRAPPED-AT:2026-12-01T08:28:10.000Z
+            #EXTINF:2.0,
+            first.ts
+            #EXTINF:1.5,
+            second.ts
+            """);
+
+        Assert.Equal(
+            DateTimeOffset.Parse("2026-12-01T08:28:11.500Z"),
+            result.TimelineCandidate!.EdgeUtc);
+    }
+
+    [Fact]
+    public void ExplicitPdtWinsOverSoopWrappedAt()
+    {
+        var result = ParseText("""
+            #EXTM3U
+            #EXT-X-TARGETDURATION:2
+            #CUSTOM-WRAPPED-AT:2026-12-01T08:28:10.000Z
+            #EXT-X-PROGRAM-DATE-TIME:2026-12-01T08:00:00Z
+            #EXTINF:2.0,
+            first.ts
+            """);
+
+        Assert.Equal(SyncTimelineSource.ProgramDateTime, result.TimelineCandidate!.Source);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-01T08:00:02Z"), result.TimelineCandidate.EdgeUtc);
+    }
+
+    [Theory]
+    [InlineData("2026-12-01T08:28:10.000")]
+    [InlineData("not-a-time")]
+    public void UnusableSoopWrappedAtIsNeverPromoted(string value)
+    {
+        var result = ParseText($"""
+            #EXTM3U
+            #EXT-X-TARGETDURATION:2
+            #CUSTOM-WRAPPED-AT:{value}
+            #EXTINF:2.0,
+            first.ts
+            """);
+
+        Assert.Null(Assert.Single(result.Document.Segments).WrappedAtUtc);
+        Assert.Contains("malformed-vendor-timestamp", result.Document.WarningCodes);
+        Assert.Null(result.TimelineCandidate);
+    }
+
+    [Fact]
     public void ParsesLowLatencySyntaxAsStructureWithoutClaimingRuntimeSupport()
     {
         var result = ParseFixture("llhls/parts.m3u8");
