@@ -223,6 +223,13 @@ public partial class MainWindow : Window
         switch (action)
         {
             case ShortcutAction.Remove:
+                // 카드 선택 후 싱크 해제를 기다리는 동안 반복 입력이나 늦은 WebView 메시지로
+                // 이전 레이아웃의 제거 버튼이 다시 열리지 않게 한다. 키 해제는 항상 처리한다.
+                if (pressed && (isRepeat || _layoutTransitionCoordinator.IsRunning))
+                {
+                    return;
+                }
+
                 SetRemoveModeActive(pressed);
                 break;
             case ShortcutAction.Swap:
@@ -1211,7 +1218,7 @@ public partial class MainWindow : Window
 
     private void ToggleRemoveScreen(StreamSlotView slot)
     {
-        if (_selectedLayout is not { } layout)
+        if (_layoutTransitionCoordinator.IsRunning || _selectedLayout is not { } layout)
         {
             return;
         }

@@ -54,9 +54,22 @@ public partial class StreamSlotView : ISyncAudioSource
         PostSyncAudioControl();
     }
 
+    private CoreWebView2? GetSyncWebView()
+    {
+        try
+        {
+            return Browser.CoreWebView2;
+        }
+        catch (InvalidOperationException)
+        {
+            // 브라우저 프로세스 종료 후 컨트롤을 교체하기 전에는 속성 조회 자체가 실패한다.
+            return null;
+        }
+    }
+
     private void PostSyncAudioControl()
     {
-        if (Browser.CoreWebView2 is null)
+        if (GetSyncWebView() is not { } coreWebView)
         {
             return;
         }
@@ -74,7 +87,7 @@ public partial class StreamSlotView : ISyncAudioSource
             }
             else
             {
-                Browser.CoreWebView2.PostWebMessageAsJson(json);
+                coreWebView.PostWebMessageAsJson(json);
             }
         }
         catch
@@ -637,7 +650,7 @@ public partial class StreamSlotView : ISyncAudioSource
 
     public async Task<SyncCommandResult> ExecuteSyncCommandAsync(SyncCommand command)
     {
-        if (Browser.CoreWebView2 is null)
+        if (GetSyncWebView() is not { } coreWebView)
         {
             return SyncCommandResult.Failed(command.CommandId, "webview-unavailable");
         }
@@ -681,7 +694,7 @@ public partial class StreamSlotView : ISyncAudioSource
             }
             else
             {
-                Browser.CoreWebView2.PostWebMessageAsJson(json);
+                coreWebView.PostWebMessageAsJson(json);
             }
         }
         catch
@@ -934,8 +947,8 @@ public partial class StreamSlotView : ISyncAudioSource
             return;
         }
 
-        var anchor = GetSlotScreenPoint(8, 8);
-        if (!forceRefresh && !HasPointChanged(_lastSyncPopupAnchor, anchor))
+        if (GetSlotScreenPoint(8, 8) is not { } anchor ||
+            (!forceRefresh && !HasPointChanged(_lastSyncPopupAnchor, anchor)))
         {
             return;
         }

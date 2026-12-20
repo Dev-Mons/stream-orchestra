@@ -327,7 +327,11 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         RemoveSlotPopup.VerticalOffset =
             Math.Max(0, SlotBorder.ActualHeight - RemoveSlotButton.Height - RemoveButtonMargin);
 
-        var anchor = GetSlotScreenPoint(RemoveSlotPopup.HorizontalOffset, RemoveSlotPopup.VerticalOffset);
+        if (GetSlotScreenPoint(RemoveSlotPopup.HorizontalOffset, RemoveSlotPopup.VerticalOffset) is not { } anchor)
+        {
+            return;
+        }
+
         if (forceRefresh || HasPointChanged(_lastRemovePopupAnchor, anchor))
         {
             _lastRemovePopupAnchor = anchor;
@@ -1172,7 +1176,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void ApplyWheelVolume(double deltaY, bool ctrlKey)
     {
-        if (deltaY == 0)
+        if (!IsVisible || deltaY == 0)
         {
             return;
         }
@@ -1271,8 +1275,8 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void RefreshCenteredPopupPlacement(Popup popup, ref Point? lastAnchor, bool forceRefresh)
     {
-        var anchor = GetSlotScreenPoint(SlotBorder.ActualWidth / 2, SlotBorder.ActualHeight / 2);
-        if (!forceRefresh && !HasPointChanged(lastAnchor, anchor))
+        if (GetSlotScreenPoint(SlotBorder.ActualWidth / 2, SlotBorder.ActualHeight / 2) is not { } anchor ||
+            (!forceRefresh && !HasPointChanged(lastAnchor, anchor)))
         {
             return;
         }
@@ -1282,9 +1286,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         SetPopupScreenPosition(popup, GetCenteredPopupTopLeft(popup, anchor));
     }
 
-    private Point GetSlotScreenPoint(double x, double y)
+    private Point? GetSlotScreenPoint(double x, double y)
     {
-        return SlotBorder.PointToScreen(new Point(x, y));
+        // 레이아웃에서 빠진 직후에는 Unloaded 전에 LayoutUpdated나 예약된 팝업 갱신이 실행될 수 있다.
+        return PresentationSource.FromVisual(SlotBorder) is null
+            ? null
+            : SlotBorder.PointToScreen(new Point(x, y));
     }
 
     private static bool HasPointChanged(Point? previous, Point current)
