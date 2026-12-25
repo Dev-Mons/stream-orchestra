@@ -90,6 +90,10 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
 }
 
+Write-Host "[release] Restoring Velopack CLI..."
+dotnet tool restore
+if ($LASTEXITCODE -ne 0) { throw "Velopack CLI restore failed." }
+
 if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 if (Test-Path $releasesDir) { Remove-Item -Recurse -Force $releasesDir }
 New-Item -ItemType Directory -Path $releasesDir | Out-Null
@@ -109,13 +113,6 @@ dotnet publish $project `
     -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
 
-$vpk = Get-Command vpk -ErrorAction SilentlyContinue
-if (-not $vpk) {
-    Write-Host "[release] Installing Velopack CLI (vpk) globally..."
-    dotnet tool install -g vpk
-    if ($LASTEXITCODE -ne 0) { throw "vpk install failed." }
-}
-
 if (-not $SkipUpload) {
     $token = $env:GITHUB_TOKEN
     if ([string]::IsNullOrWhiteSpace($token)) {
@@ -123,7 +120,7 @@ if (-not $SkipUpload) {
     }
     else {
         Write-Host "[release] Downloading prior releases for delta packaging..."
-        vpk download github `
+        dotnet vpk download github `
             --repoUrl $RepositoryUrl `
             --outputDir $releasesDir `
             --token $token
@@ -161,7 +158,8 @@ $packArgs = @(
     "--packTitle", "StreamOrchestra",
     "--outputDir", $releasesDir,
     "--noInst",
-    "--framework", "net8.0-x64-desktop,webview2"
+    "--runtime", "win-x64",
+    "--framework", "net10.0-x64-desktop,webview2"
 )
 if ($null -ne $releaseNotes) {
     # The notes are stored in releases.win.json, where the app reads them for the update prompt.
@@ -169,7 +167,7 @@ if ($null -ne $releaseNotes) {
 }
 
 Write-Host "[release] Packing with Velopack..."
-vpk @packArgs
+dotnet vpk @packArgs
 if ($LASTEXITCODE -ne 0) { throw "vpk pack failed." }
 
 if (-not $SkipUpload) {
@@ -179,7 +177,7 @@ if (-not $SkipUpload) {
     }
     else {
         Write-Host "[release] Uploading to GitHub Releases..."
-        vpk upload github `
+        dotnet vpk upload github `
             --repoUrl $RepositoryUrl `
             --outputDir $releasesDir `
             --publish `

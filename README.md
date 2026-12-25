@@ -1,6 +1,6 @@
 # Stream Orchestra
 
-여러 SOOP 방송을 한 화면에서 동시에 시청하기 위한 Windows 전용 WPF + WebView2 멀티뷰 앱입니다. 각 화면(슬롯)은 독립된 WebView2 프로필 그룹에서 동작하므로, 서로 다른 계정·세션을 분리한 채 최대 16개 방송을 격자 레이아웃으로 배치하고 제어할 수 있습니다.
+여러 SOOP 방송을 한 화면에서 동시에 시청하기 위한 Windows 전용 .NET 10 WPF + WebView2 멀티뷰 앱입니다. 최대 16개 화면(슬롯)을 격자 레이아웃으로 배치하고 제어할 수 있습니다. 같은 그룹의 슬롯은 브라우저 데이터를 공유하며, 서로 다른 그룹의 데이터는 분리됩니다.
 
 > 본 프로젝트는 "SOOP 방송을 분리된 WebView2 프로필 그룹에서 동시에 재생할 수 있는가"를 검증하기 위한 타당성 스파이크(feasibility spike)에서 출발했습니다. 검증용 CLI 도구(`StreamOrchestra.Tools`)는 [타당성 검증 CLI](#타당성-검증-cli-streamorchestratools) 항목으로 남아 있으며, 본 문서는 현재 데스크톱 앱의 실제 기능을 기준으로 작성되었습니다.
 
@@ -8,16 +8,18 @@
 
 1. 최신 [GitHub Release](https://github.com/Dev-Mons/stream-orchestra/releases)에서 `StreamOrchestra-win-Portable.zip`을 내려받습니다.
 2. **쓰기 가능한** 폴더(예: `D:\Apps\StreamOrchestra`, `%LocalAppData%\StreamOrchestra`)에 압축을 풉니다. 자동 업데이트가 설치 폴더에 쓰기 권한을 필요로 하므로 `C:\Program Files\` 아래에는 풀지 마세요.
-3. `StreamOrchestra.App.exe`를 실행합니다. 바이너리에 코드 서명이 없어 첫 실행 시 Windows SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요.
+3. 아래 런타임을 설치한 뒤 압축을 푼 폴더의 `StreamOrchestra.exe`를 실행합니다. `current` 폴더와 `Update.exe`를 함께 보관하세요.
 
 ### 요구 사항
 
-- [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0/runtime) — 없으면 앱이 실행되지 않고 Windows가 프레임워크 누락 안내창을 표시합니다.
+- [.NET 10 Desktop Runtime (Windows x64)](https://dotnet.microsoft.com/download/dotnet/10.0/runtime) — 다운로드 페이지의 **.NET Desktop Runtime**에서 Windows x64를 선택하세요. 일반 .NET Runtime만으로는 WPF 앱을 실행할 수 없습니다.
 - [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) — 최신 Windows 11에는 기본 설치되어 있습니다. 구형 시스템에서는 Evergreen Runtime을 설치하세요.
 
 ### 자동 업데이트
 
-앱은 시작 몇 초 후 GitHub Releases에서 새 버전을 한 번 확인합니다. 새 버전이 있으면 지금 설치 / 나중에 / 이 버전 건너뛰기를 묻는 창이 뜹니다. 메뉴 **설정 → 업데이트 확인**으로 언제든 직접 검사할 수도 있습니다. 업데이트에는 설치 폴더 쓰기 권한이 필요합니다.
+이전 포터블을 쓰고 있다면 **업데이트 전에 .NET 10 Desktop Runtime (x64)을 먼저 설치**하세요. 기존 런타임은 함께 설치해 두어도 됩니다. 설치를 미루려면 업데이트 안내에서 **나중에**를 선택하세요. 수동으로 전환할 때는 기존 폴더를 남겨 두고 새 버전을 다른 폴더에 풀면 문제가 생겼을 때 이전 실행본으로 돌아갈 수 있습니다. 두 버전은 동시에 실행하지 마세요.
+
+앱은 시작 후와 실행 중에 GitHub Releases를 확인합니다. 자동 확인의 최소 간격은 30분입니다. **설정 → 업데이트 확인**으로 직접 검사할 수도 있습니다. 업데이트에는 설치 폴더 쓰기 권한이 필요합니다.
 
 ## 주요 기능
 
@@ -32,6 +34,7 @@
 ### 프로필 그룹 분리
 
 - 슬롯 1–3은 그룹 **A**, 4–6은 **B**, 7–9는 **C**, 10–12는 **D**, 13–16은 **E**를 사용합니다. 탐색 패널은 별도의 Explorer 그룹을 씁니다.
+- .NET 10 전환 후에도 기존 `GroupA`~`GroupE` 및 `GroupExplorer` 폴더와 슬롯 배정을 그대로 사용합니다. 프로필을 옮기거나 초기화할 필요가 없습니다. 16개는 앱의 배치 한도이며, 실제 동시 시청 가능 수는 SOOP의 이용 조건과 계정 권한에 따릅니다.
 - 각 그룹은 `%LOCALAPPDATA%\StreamOrchestra\Profiles` 아래의 독립된 영속 WebView2 사용자 데이터 폴더를 사용하므로, 그룹별 로그인 세션이 분리·유지됩니다. 소셜 로그인 팝업이 완료되면 SOOP 공용 도메인의 세션 쿠키만 30일 만료 쿠키로 전환하며, 네이버 쿠키는 변경하지 않습니다. SOOP에서 로그아웃하면 해당 로그인 쿠키도 함께 제거됩니다.
 
 ### 마우스·키보드 조작
@@ -92,7 +95,10 @@
 
 ## 빌드와 실행
 
+Windows x64에서 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)를 설치합니다. `global.json`은 설치된 정식 10.0 SDK 중 최신 기능 밴드와 패치를 선택합니다. 저장소 루트에서 `dotnet --version`이 `10.0.xxx`를 출력하는지 확인하세요.
+
 ```powershell
+dotnet test StreamOrchestra.slnx -c Release
 dotnet run --project src\StreamOrchestra.App
 ```
 
@@ -106,7 +112,7 @@ dotnet run --project src\StreamOrchestra.App
 
 태그 기반 릴리스 파이프라인입니다. 기본 브랜치에 `vX.Y.Z` 태그를 푸시하면 `.github/workflows/release.yml` 워크플로가 실행되어 테스트를 돌리고, 프레임워크 종속 빌드를 게시한 뒤 [Velopack](https://github.com/velopack/velopack)으로 패키징해, 포터블 zip과 델타 패키지를 해당 GitHub Release에 업로드합니다.
 
-동일한 단계를 로컬에서 실행하려면(`GITHUB_TOKEN`이 없으면 업로드 생략):
+로컬 스크립트와 GitHub Actions는 `dotnet tool restore`로 `dotnet-tools.json`에 지정된 Velopack CLI를 복원합니다. 앱의 Velopack 패키지와 CLI 버전은 함께 변경하세요. 아래 명령은 업로드 없이 Windows x64 포터블을 생성합니다.
 
 ```powershell
 pwsh scripts/release.ps1 -Version 0.1.0 -SkipUpload

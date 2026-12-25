@@ -1,3 +1,5 @@
+using System.Text.Json;
+using StreamOrchestra.App.Models;
 using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.Tests;
@@ -78,6 +80,47 @@ public sealed class WebViewProfileServiceTests : IDisposable
         Assert.Equal("Explorer", service.ExplorerGroup.Id);
         Assert.EndsWith("GroupExplorer", service.ExplorerGroup.UserDataFolder);
         Assert.True(Directory.Exists(service.ExplorerGroup.UserDataFolder));
+    }
+
+    [Fact]
+    public void RestoredSession_UsesExistingProfileFoldersAndKeepsExplorerSeparate()
+    {
+        // 기존 설치의 폴더와 슬롯 배정을 기준으로 런타임 변경 후에도 같은 데이터를 여는지 확인한다.
+        string[] expectedGroups = ["A", "A", "A", "B", "B", "B", "C", "C", "C", "D", "D", "D", "E", "E", "E", "E"];
+        foreach (var id in expectedGroups.Distinct().Append("Explorer"))
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(_profileRoot, $"Group{id}"));
+            File.WriteAllText(Path.Combine(folder.FullName, "marker.txt"), id);
+        }
+
+        // v0.25.1의 저장 형식을 현재 앱의 직렬화 설정과 독립적으로 구성한다.
+        var storage = new PresetStorageService(Path.Combine(_profileRoot, "Data"));
+        var slots = Enumerable.Range(1, 16).Select(slotId => new
+        {
+            slotId,
+            streamUrl = $"https://example.com/{slotId}",
+            profileGroupId = "Explorer" // 잘못된 저장값이 실제 슬롯 배정을 덮어쓰면 안 된다.
+        });
+        var state = new { lastSession = new { layoutId = "layout_4x4", slots } };
+        File.WriteAllText(Path.Combine(storage.DataFolder, "appstate.json"), JsonSerializer.Serialize(state));
+
+        var session = Assert.IsType<WorkspacePreset>(storage.LoadAppState()?.LastSession);
+        var restore = new WorkspaceRestoreService(
+            new WorkspacePresetNormalizationService(new StreamNavigationService()),
+            new WorkspaceSlotVisibilityService());
+        var restored = restore.Prepare(session, new LayoutPresetService().LoadBuiltInLayouts()).Workspace;
+        var profiles = new WebViewProfileService(_profileRoot);
+
+        Assert.Equal(expectedGroups, restored.Slots.Select(slot => slot.ProfileGroupId));
+        foreach (var slot in restored.Slots)
+        {
+            var group = profiles.GetGroupForSlot(slot.SlotId);
+            Assert.Equal($"https://example.com/{slot.SlotId}", slot.StreamUrl);
+            Assert.Equal(slot.ProfileGroupId, group.Id);
+            Assert.Equal(group.Id, File.ReadAllText(Path.Combine(group.UserDataFolder, "marker.txt")));
+        }
+
+        Assert.Equal("Explorer", File.ReadAllText(Path.Combine(profiles.ExplorerGroup.UserDataFolder, "marker.txt")));
     }
 
     [Fact]
