@@ -7,4 +7,20 @@ public enum RecordingCompletion
     Failed
 }
 
-public sealed record RecordingResult(RecordingCompletion Completion, int ExitCode, string Message);
+public enum RecordingOutputStatus
+{
+    Unverified,
+    Missing,
+    Empty,
+    Partial,
+    Verified,
+    ExecutionFailed
+}
+
+public sealed record RecordingResult(RecordingCompletion Completion, int ExitCode, string Message)
+{
+    public RecordingOutputStatus OutputStatus { get; init; }
+    public string? OutputPath { get; init; }
+    public long Bytes { get; init; }
+    public bool Forced { get; init; }
+}

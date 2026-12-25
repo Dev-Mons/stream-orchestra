@@ -1,5 +1,8 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Controls;
+using System.Windows.Shell;
+using System.Windows.Input;
 using StreamOrchestra.App.Models;
 using StreamOrchestra.App.Services;
 using StreamOrchestra.App.Views;
@@ -8,7 +11,13 @@ namespace StreamOrchestra.App;
 
 public partial class MainWindow
 {
+    private readonly Button _syncManageButton = new()
+    {
+        Content = "일괄 관리 · 상세",
+        ToolTip = "방송별 싱크 상세 및 기준 방송 선택 (F6)"
+    };
     private bool _isSyncEditMode;
+    private bool _syncDialogOpen;
     private bool _suppressSyncDelayPopupOpen;
     private StreamSyncCoordinator? _syncCoordinator;
     private bool _isRefreshingSyncUi;
@@ -17,6 +26,15 @@ public partial class MainWindow
     {
         _syncCoordinator = new StreamSyncCoordinator(_slots);
         _syncCoordinator.StateChanged += OnSyncStateChanged;
+        _syncCoordinator.ReferenceReleased += () =>
+        {
+            StatusTextBlock.Text = _syncCoordinator.ReferenceNotice;
+            QueueAppStateSave();
+        };
+        WindowChrome.SetIsHitTestVisibleInChrome(_syncManageButton, true);
+        _syncManageButton.Click += SyncManage_Click;
+        SyncToolbarPanel.Children.Insert(SyncToolbarPanel.Children.IndexOf(SyncStartStopButton), _syncManageButton);
+        UpdateSyncManageTooltip();
         _syncCoordinator.LoadPreset(new SyncGroupPreset());
 
         foreach (var slot in _slots)
@@ -33,7 +51,7 @@ public partial class MainWindow
             slot.SyncDelayRequested += ChangeManualDelay;
         }
 
-        Closing += (_, _) =>
+        Closed += (_, _) =>
         {
             if (_syncCoordinator.IsEnabled)
             {
@@ -43,9 +61,42 @@ public partial class MainWindow
         RefreshSyncUi();
     }
 
+    private void UpdateSyncManageTooltip() =>
+        _syncManageButton.ToolTip = "방송별 싱크 상세 및 기준 방송 선택" +
+            (_shortcutSettings.GetAction(KeyInterop.VirtualKeyFromKey(Key.F6)) is null ? " (F6)" : "");
+
+    private async void SyncManage_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isSyncEditMode || _syncDialogOpen || _syncCoordinator is null) return;
+
+        SyncBatchSlot[] ReadSlots() => _slots.Select(slot => new SyncBatchSlot(
+            slot.SlotId, slot.SyncDisplayName, SyncPresetNormalizationService.CreateStreamKey(slot.CurrentUrl),
+            slot.IsVisible, slot.CanShowSyncControls)).ToArray();
+
+        var dialog = new SyncBatchDialog(ReadSlots, _syncCoordinator) { Owner = this };
+        _syncDialogOpen = true;
+        try
+        {
+            if (dialog.ShowDialog() != true) return;
+        }
+        finally
+        {
+            _syncDialogOpen = false;
+        }
+
+        if (await _syncCoordinator.ApplyMembershipAsync(dialog.EditableIds, dialog.SelectedIds,
+                dialog.ReferenceId, updateReference: true))
+        {
+            QueueAppStateSave();
+        }
+
+        RefreshSyncUi();
+    }
+
     private void SyncSlot_PlaybackStateChanged(StreamSlotView slot)
     {
-        if (_syncCoordinator?.ReconcileMemberStreamIdentity(slot.SlotId) == true)
+        if (_restore?.Pending(slot.SlotId) is null &&
+            _syncCoordinator?.ReconcileMemberStreamIdentity(slot.SlotId) == true)
         {
             QueueAppStateSave();
         }
@@ -130,6 +181,7 @@ public partial class MainWindow
         NormalToolbarPanel.Visibility = Visibility.Collapsed;
         SyncToolbarPanel.Visibility = Visibility.Visible;
         RefreshSyncUi();
+        _syncManageButton.Focus();
     }
 
     private async void SyncStartStopButton_Click(object sender, RoutedEventArgs e)
@@ -159,6 +211,7 @@ public partial class MainWindow
     private void SyncAudioAlignmentCheckBox_Click(object sender, RoutedEventArgs e)
     {
         _syncCoordinator?.SetAudioAlignmentEnabled(SyncAudioAlignmentCheckBox.IsChecked == true);
+        QueueAppStateSave();
         RefreshSyncUi();
     }
 
@@ -182,7 +235,7 @@ public partial class MainWindow
         return _syncCoordinator?.CapturePreset() ?? new SyncGroupPreset();
     }
 
-    private async Task ApplySyncPresetAsync(SyncGroupPreset? preset)
+    private async Task ApplySyncPresetAsync(SyncGroupPreset? preset, CancellationToken token)
     {
         if (_syncCoordinator is null)
         {
@@ -190,6 +243,7 @@ public partial class MainWindow
         }
 
         await _syncCoordinator.StopAsync();
+        if (token.IsCancellationRequested) return;
         _syncCoordinator.LoadPreset(preset);
         RefreshSyncUi();
     }
@@ -205,6 +259,7 @@ public partial class MainWindow
         _isRefreshingSyncUi = true;
         try
         {
+            SyncAudioAlignmentCheckBox.IsChecked = _syncCoordinator.IsAudioAlignmentEnabled;
             SyncStatusDot.Fill = CreateSyncStateBrush(state.RuntimeState);
             SyncStartStopButton.Content = state.IsEnabled ? "정지" : "시작";
             SyncStartStopButton.IsEnabled = state.IsEnabled || state.Members.Count >= 2;
@@ -214,14 +269,14 @@ public partial class MainWindow
             SyncMinimumSafetySlider.Value = state.MinimumSafetyDelayMs;
             SyncMinimumSafetyText.Text = FormatSeconds(state.MinimumSafetyDelayMs);
             SyncDelaySettingsButton.Content = $"딜레이 {SyncMinimumSafetyText.Text}";
-            SyncGroupStateText.ToolTip = state.Notice;
+            SyncGroupStateText.ToolTip = $"{state.Notice} {_syncCoordinator.ReferenceNotice}".TrimEnd();
             SyncButton.ToolTip = $"싱크 편집 모드 ({_shortcutSettings.SyncModeKey.Name}) · {FormatRuntimeState(state.RuntimeState)}";
 
             if (_isSyncEditMode)
             {
                 var hiddenCount = GetHiddenSyncMemberIds(state).Length;
                 SyncHiddenMembersPanel.Visibility = hiddenCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-                SyncHiddenMembersPanel.Content = $"화면 밖 {hiddenCount}개 제거";
+                SyncHiddenMembersPanel.Content = $"숨김·비대상 {hiddenCount}개 제거";
                 foreach (var slot in _slots)
                 {
                     slot.UpdateSyncControls(state);
@@ -252,8 +307,7 @@ public partial class MainWindow
             return;
         }
 
-        var removed = await Task.WhenAll(slotIds.Select(_syncCoordinator.RemoveMemberAsync));
-        if (removed.Any(changed => changed))
+        if (await _syncCoordinator.ApplyMembershipAsync(slotIds, []))
         {
             QueueAppStateSave();
         }

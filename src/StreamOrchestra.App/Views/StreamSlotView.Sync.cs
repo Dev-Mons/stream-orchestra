@@ -771,8 +771,7 @@ public partial class StreamSlotView : ISyncAudioSource
         if (_syncMember is { } member)
         {
             UpdateSyncStatus(_syncGroup.RuntimeState, member);
-            SyncStatusBorder.ToolTip = $"{SyncDisplayName} · {FormatTimelineSource(member.TimelineSource)} · " +
-                                       $"버퍼 {FormatNullableSeconds(member.BufferSec)} · 오차 {FormatError(member.ErrorMs)}";
+            SyncStatusBorder.ToolTip = $"{SyncDisplayName}\n{member.DetailText}";
             if (!SyncDelayInput.IsKeyboardFocusWithin)
             {
                 SyncDelayInput.Text = FormatDelay(member.ManualDelayMs);
@@ -806,7 +805,9 @@ public partial class StreamSlotView : ISyncAudioSource
         {
             SyncRuntimeState.Stopped => ("정지", Brushes.DeepSkyBlue),
             SyncRuntimeState.Recovering => ("복구", Brushes.Salmon),
-            _ when !member.IsReady || member.IsTemporarilyExcluded => ("대기", Brushes.Gold),
+            _ when member.IsTemporarilyExcluded => ("일시 제외", Brushes.Gold),
+            _ when !member.IsReady => ("신호 대기", Brushes.Gold),
+            _ when member.StatusText.StartsWith("소리 보정 유지", StringComparison.Ordinal) => ("보정 유지", Brushes.Gold),
             _ when member.TimelineSource == SyncTimelineSource.LiveEdgeEstimate => ("추정", Brushes.Gold),
             SyncRuntimeState.Running or SyncRuntimeState.Degraded => ("정상", Brushes.MediumSpringGreen),
             _ => ("대기", Brushes.Gold)
@@ -958,22 +959,6 @@ public partial class StreamSlotView : ISyncAudioSource
         SetPopupScreenPosition(SyncStatusPopup, anchor);
         SetPopupNotTopmost(SyncStatusPopup);
     }
-
-    private static string FormatTimelineSource(SyncTimelineSource source)
-    {
-        return source switch
-        {
-            SyncTimelineSource.ProgramDateTime => "플랫폼 HLS 시각",
-            SyncTimelineSource.SegmentWrappedAt => "SOOP 서버 시각",
-            SyncTimelineSource.LiveEdgeEstimate => "라이브 엣지 추정",
-            _ => "시간축 대기"
-        };
-    }
-
-    private static string FormatNullableSeconds(double? seconds) => seconds is null ? "--" : $"{seconds:0.00}초";
-
-    private static string FormatError(double? errorMs) =>
-        errorMs is null ? "--" : $"{errorMs.Value / 1000:+0.00;-0.00;0.00}초";
 
     private static bool IsTrustedSoopSource(string? source)
     {

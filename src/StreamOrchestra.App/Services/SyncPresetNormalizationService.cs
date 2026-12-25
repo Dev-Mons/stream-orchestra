@@ -39,6 +39,10 @@ public static class SyncPresetNormalizationService
                 preset.MinimumSafetyDelayMs,
                 MinimumSafetyDelayMs,
                 MaximumSafetyDelayMs),
+            AudioAlignmentEnabled = preset.AudioAlignmentEnabled,
+            ReferenceSlotId = members.Any(member => member.SlotId == preset.ReferenceSlotId)
+                ? preset.ReferenceSlotId
+                : null,
             Members = members
         };
     }

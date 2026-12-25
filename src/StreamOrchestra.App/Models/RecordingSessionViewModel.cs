@@ -36,6 +36,16 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
     private string _detailTitle;
     private string? _thumbnailSource;
     private bool _disposed;
+    private RecordingOutputStatus? _outputStatus;
+    internal RecordingHistoryService? History { get; set; }
+    private Guid _jobId;
+    internal Func<string?>? ProbeResolver { get; init; }
+    internal FileSample? LiveFile => !IsActive ? null :
+        _recordingService?.OutputPath is { } path
+            ? new(path, _recordingService.OutputBytes)
+            : new(OutputFolder, -1);
+
+    public string? OutputPath => _recordingService?.OutputPath;
 
     public RecordingSessionViewModel(
         string catalogId,
@@ -117,7 +127,14 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         RecordingSessionState.Stopping => "정리 중",
         RecordingSessionState.Completed => "완료",
         RecordingSessionState.Stopped => "중지됨",
-        RecordingSessionState.Failed => "확인 필요",
+        RecordingSessionState.Failed => _outputStatus switch
+        {
+            RecordingOutputStatus.Missing => "파일 없음",
+            RecordingOutputStatus.Empty => "0바이트",
+            RecordingOutputStatus.Partial => "부분 저장",
+            RecordingOutputStatus.Unverified => "검증 전",
+            _ => "확인 필요"
+        },
         _ => "대기 중"
     };
 
@@ -180,7 +197,11 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
 
         _recordingService?.Dispose();
         _cancellationTokenSource?.Dispose();
-        _recordingService = new SoopRecordingService();
+        _outputStatus = null;
+        if (ProbeResolver is null)
+            _recordingService = new SoopRecordingService();
+        else
+            _recordingService = new SoopRecordingService { FindProbe = ProbeResolver };
         _cancellationTokenSource = new CancellationTokenSource();
         _startedAt = DateTimeOffset.Now;
         _finishedAt = null;
@@ -202,10 +223,19 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         RecordingResult result;
         try
         {
-            State = RecordingSessionState.Recording;
-            AddActivity($"{QualityLabel}로 저장을 시작했어요");
-            var progress = new Progress<string>(HandleToolOutput);
-            result = await _recordingService.RecordAsync(
+            var current = _recordingService;
+            _jobId = History?.Begin(this) ?? Guid.NewGuid();
+            current.FinalizingOutput += () =>
+            {
+                State = RecordingSessionState.Stopping;
+                History?.Update(_jobId, current.OutputPath, current.OutputBytes, true);
+            };
+            var progress = new Progress<string>(line =>
+            {
+                if (current == _recordingService && IsActive) LatestTechnicalMessage = line;
+            });
+            result = await _recordingService.RecordJobAsync(
+                _jobId,
                 executablePath,
                 ffmpegExecutablePath,
                 _request,
@@ -215,23 +245,32 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         catch (Exception ex)
         {
             LatestTechnicalMessage = ex.ToString();
-            result = new RecordingResult(RecordingCompletion.Failed, -1, ex.Message);
+            result = new RecordingResult(RecordingCompletion.Failed, -1, ex.Message)
+            {
+                OutputStatus = RecordingOutputStatus.ExecutionFailed
+            };
         }
 
         _request = _request with { Password = null };
         _finishedAt = DateTimeOffset.Now;
+        if (_jobId != Guid.Empty) History?.Finish(_jobId, result, _finishedAt.Value);
+        _jobId = Guid.Empty;
+        _outputStatus = result.OutputStatus;
         State = result.Completion switch
         {
             RecordingCompletion.Completed => RecordingSessionState.Completed,
             RecordingCompletion.Stopped => RecordingSessionState.Stopped,
             _ => RecordingSessionState.Failed
         };
-        AddActivity(result.Completion switch
+        AddActivity(result.Message);
+        OnPropertyChanged(nameof(OutputPath));
+        FileSizeText = result.OutputStatus switch
         {
-            RecordingCompletion.Completed => "방송이 끝나 영상을 안전하게 저장했어요",
-            RecordingCompletion.Stopped => "요청한 위치까지 영상을 저장했어요",
-            _ => "녹화를 마치지 못했어요. 상세 정보를 확인해 주세요"
-        });
+            RecordingOutputStatus.Missing => "파일 없음",
+            RecordingOutputStatus.ExecutionFailed => "파일 확인 불가",
+            RecordingOutputStatus.Unverified when result.Bytes == 0 => "파일 확인 불가",
+            _ => FormatSize(result.Bytes)
+        };
         Tick(_finishedAt.Value);
         return result;
     }
@@ -245,6 +284,8 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
 
         State = RecordingSessionState.Stopping;
         AddActivity("녹화를 안전하게 마무리하고 있어요");
+        if (_recordingService is { } service)
+            History?.Update(_jobId, service.OutputPath, service.OutputBytes, true);
         _cancellationTokenSource?.Cancel();
         _recordingService?.Stop();
     }
@@ -254,6 +295,19 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         if (State == RecordingSessionState.Idle)
         {
             return;
+        }
+
+        if (IsActive && _recordingService is { } service)
+        {
+            var bytes = service.OutputBytes;
+            History?.Update(_jobId, service.OutputPath, bytes, State == RecordingSessionState.Stopping);
+            OnPropertyChanged(nameof(OutputPath));
+            if (bytes >= 0) FileSizeText = FormatSize(bytes);
+            if (bytes > 0 && State == RecordingSessionState.Connecting)
+            {
+                State = RecordingSessionState.Recording;
+                AddActivity($"{QualityLabel}로 저장을 시작했어요");
+            }
         }
 
         var end = _finishedAt ?? now;
@@ -350,28 +404,13 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         return true;
     }
 
-    private void HandleToolOutput(string line)
+    private static string FormatSize(long bytes) => bytes switch
     {
-        LatestTechnicalMessage = line;
-        if (TryExtractTransferredSize(line, out var size))
-        {
-            FileSizeText = size;
-        }
-
-        const string destinationMarker = "Destination:";
-        var destinationIndex = line.IndexOf(destinationMarker, StringComparison.OrdinalIgnoreCase);
-        if (destinationIndex < 0)
-        {
-            return;
-        }
-
-        var destination = line[(destinationIndex + destinationMarker.Length)..].Trim();
-        var fileName = Path.GetFileNameWithoutExtension(destination);
-        if (!string.IsNullOrWhiteSpace(fileName))
-        {
-            DetailTitle = fileName;
-        }
-    }
+        >= 1073741824 => $"{bytes / 1073741824d:0.##} GB",
+        >= 1048576 => $"{bytes / 1048576d:0.##} MB",
+        >= 1024 => $"{bytes / 1024d:0.##} KB",
+        _ => $"{bytes} B"
+    };
 
     private void AddActivity(string message)
     {

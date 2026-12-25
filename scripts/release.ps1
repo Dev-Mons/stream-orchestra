@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')]
     [string]$Version,
 
     [string]$RepositoryUrl = "https://github.com/Dev-Mons/stream-orchestra",
@@ -27,7 +28,10 @@ function New-ReleaseNotesFromCommits {
     )
 
     # Tags are created on GitHub by vpk upload, so fetch them before looking for the previous release.
-    git fetch --tags --quiet 2>$null
+    # Actions checks out full history. A packaging check only needs local history.
+    if (-not $SkipUpload -and $env:GITHUB_ACTIONS -ne "true") {
+        git fetch --tags --quiet 2>$null
+    }
     $previousTag = git tag --list "v*" --sort=-v:refname --merged HEAD |
         Where-Object { $_ -ne "v$Version" } |
         Select-Object -First 1
@@ -54,24 +58,26 @@ function New-ReleaseNotesFromCommits {
     return $true
 }
 
-function Set-GitHubReleaseBody {
-    param(
-        [Parameter(Mandatory = $true)][string]$RepositoryUrl,
-        [Parameter(Mandatory = $true)][string]$Tag,
-        [Parameter(Mandatory = $true)][string]$Body,
-        [Parameter(Mandatory = $true)][string]$Token
-    )
+function Get-GitHubRelease {
+    param([string]$Tag)
 
-    $repoPath = ([Uri]$RepositoryUrl).AbsolutePath.Trim("/") -replace "\.git$", ""
-    $headers = @{
-        Authorization          = "Bearer $Token"
-        Accept                 = "application/vnd.github+json"
-        "X-GitHub-Api-Version" = "2022-11-28"
+    try {
+        return Invoke-RestMethod -Method Get -Uri "$releasesUrl/tags/$Tag" -Headers $headers
     }
-    $release = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$repoPath/releases/tags/$Tag" -Headers $headers
+    catch {
+        if ($_.Exception.Response.StatusCode -ne 404) { throw }
+        return $null
+    }
+}
+
+function Set-GitHubReleaseBody {
+    param([string]$Tag, [string]$Body)
+
+    $release = Get-GitHubRelease -Tag $Tag
+    if ($null -eq $release) { throw "Release $Tag was not found." }
     $payload = [Text.Encoding]::UTF8.GetBytes((@{ body = $Body } | ConvertTo-Json))
     Invoke-RestMethod -Method Patch `
-        -Uri "https://api.github.com/repos/$repoPath/releases/$($release.id)" `
+        -Uri "$releasesUrl/$($release.id)" `
         -Headers $headers `
         -ContentType "application/json; charset=utf-8" `
         -Body $payload | Out-Null
@@ -83,6 +89,28 @@ $releasesDir = Join-Path $repoRoot "Releases"
 
 Write-Host "[release] Version: $Version"
 Write-Host "[release] Repository root: $repoRoot"
+
+$upload = -not $SkipUpload -and -not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)
+if ($upload) {
+    $token = $env:GITHUB_TOKEN
+    $repoPath = ([Uri]$RepositoryUrl).AbsolutePath.Trim("/") -replace "\.git$", ""
+    $releasesUrl = "https://api.github.com/repos/$repoPath/releases"
+    $headers = @{
+        Authorization          = "Bearer $token"
+        Accept                 = "application/vnd.github+json"
+        "X-GitHub-Api-Version" = "2022-11-28"
+    }
+
+    # A local upload can trigger the tag workflow for this same version.
+    $existing = Get-GitHubRelease -Tag "v$Version"
+    if ($existing.assets.name -ccontains "StreamOrchestra-$Version-full.nupkg") {
+        Write-Host "[release] v$Version is already published. Skipping."
+        return
+    }
+}
+elseif (-not $SkipUpload) {
+    Write-Warning "[release] GITHUB_TOKEN is not set. Skipping prior release download and upload."
+}
 
 if (-not $SkipTests) {
     Write-Host "[release] Running tests..."
@@ -113,88 +141,88 @@ dotnet publish $project `
     -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
 
-if (-not $SkipUpload) {
-    $token = $env:GITHUB_TOKEN
-    if ([string]::IsNullOrWhiteSpace($token)) {
-        Write-Warning "[release] GITHUB_TOKEN is not set. Skipping download of prior releases (delta patches will be unavailable)."
-    }
-    else {
-        Write-Host "[release] Downloading prior releases for delta packaging..."
-        dotnet vpk download github `
-            --repoUrl $RepositoryUrl `
-            --outputDir $releasesDir `
-            --token $token
-        if ($LASTEXITCODE -ne 0) { Write-Warning "[release] vpk download exited non-zero. Continuing without prior releases." }
-    }
+if ($upload) {
+    Write-Host "[release] Downloading prior releases for delta packaging..."
+    dotnet vpk download github `
+        --repoUrl $RepositoryUrl `
+        --outputDir $releasesDir `
+        --token $token
+    if ($LASTEXITCODE -ne 0) { Write-Warning "[release] vpk download exited non-zero. Continuing without prior releases." }
 }
 
 if ([string]::IsNullOrWhiteSpace($ReleaseNotesPath)) {
     $ReleaseNotesPath = Join-Path $repoRoot "release-notes/$Version.md"
 }
 
-if (-not (Test-Path $ReleaseNotesPath)) {
-    Write-Host "[release] $ReleaseNotesPath not found. Generating release notes from commit subjects..."
-    New-ReleaseNotesFromCommits -Version $Version -Path $ReleaseNotesPath | Out-Null
+$temporaryNotes = $null
+try {
+    if (-not (Test-Path $ReleaseNotesPath)) {
+        if ($SkipUpload) {
+            $temporaryNotes = Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).md"
+            $ReleaseNotesPath = $temporaryNotes
+        }
+        Write-Host "[release] $ReleaseNotesPath not found. Generating release notes from commit subjects..."
+        New-ReleaseNotesFromCommits -Version $Version -Path $ReleaseNotesPath | Out-Null
+    }
+
+    $releaseNotes = $null
+    if (Test-Path $ReleaseNotesPath) {
+        $releaseNotes = ([string](Get-Content -Path $ReleaseNotesPath -Raw -Encoding utf8)).Trim()
+        if ([string]::IsNullOrWhiteSpace($releaseNotes)) {
+            Write-Warning "[release] $ReleaseNotesPath is empty. Packing without release notes."
+            $releaseNotes = $null
+        }
+        else {
+            Write-Host "[release] Release notes: $ReleaseNotesPath"
+        }
+    }
+
+    $packArgs = @(
+        "pack",
+        "--packId", "StreamOrchestra",
+        "--packVersion", $Version,
+        "--packDir", $publishDir,
+        "--mainExe", "StreamOrchestra.App.exe",
+        "--packTitle", "StreamOrchestra",
+        "--outputDir", $releasesDir,
+        "--noInst",
+        "--runtime", "win-x64",
+        "--framework", "net10.0-x64-desktop,webview2"
+    )
+    if ($null -ne $releaseNotes) {
+        # The notes are stored in releases.win.json, where the app reads them for the update prompt.
+        $packArgs += @("--releaseNotes", (Resolve-Path $ReleaseNotesPath).Path)
+    }
+
+    Write-Host "[release] Packing with Velopack..."
+    dotnet vpk @packArgs
+    if ($LASTEXITCODE -ne 0) { throw "vpk pack failed." }
+}
+finally {
+    if ($temporaryNotes -and (Test-Path -LiteralPath $temporaryNotes)) {
+        Remove-Item -LiteralPath $temporaryNotes -Force
+    }
 }
 
-$releaseNotes = $null
-if (Test-Path $ReleaseNotesPath) {
-    $releaseNotes = (Get-Content -Path $ReleaseNotesPath -Raw -Encoding utf8).Trim()
-    if ([string]::IsNullOrWhiteSpace($releaseNotes)) {
-        Write-Warning "[release] $ReleaseNotesPath is empty. Packing without release notes."
-        $releaseNotes = $null
-    }
-    else {
-        Write-Host "[release] Release notes: $ReleaseNotesPath"
-    }
-}
+if ($upload) {
+    Write-Host "[release] Uploading to GitHub Releases..."
+    dotnet vpk upload github `
+        --repoUrl $RepositoryUrl `
+        --outputDir $releasesDir `
+        --publish `
+        --releaseName "StreamOrchestra v$Version" `
+        --tag "v$Version" `
+        --token $token
+    if ($LASTEXITCODE -ne 0) { throw "vpk upload failed." }
 
-$packArgs = @(
-    "pack",
-    "--packId", "StreamOrchestra",
-    "--packVersion", $Version,
-    "--packDir", $publishDir,
-    "--mainExe", "StreamOrchestra.App.exe",
-    "--packTitle", "StreamOrchestra",
-    "--outputDir", $releasesDir,
-    "--noInst",
-    "--runtime", "win-x64",
-    "--framework", "net10.0-x64-desktop,webview2"
-)
-if ($null -ne $releaseNotes) {
-    # The notes are stored in releases.win.json, where the app reads them for the update prompt.
-    $packArgs += @("--releaseNotes", (Resolve-Path $ReleaseNotesPath).Path)
-}
-
-Write-Host "[release] Packing with Velopack..."
-dotnet vpk @packArgs
-if ($LASTEXITCODE -ne 0) { throw "vpk pack failed." }
-
-if (-not $SkipUpload) {
-    $token = $env:GITHUB_TOKEN
-    if ([string]::IsNullOrWhiteSpace($token)) {
-        Write-Warning "[release] GITHUB_TOKEN is not set. Skipping upload."
-    }
-    else {
-        Write-Host "[release] Uploading to GitHub Releases..."
-        dotnet vpk upload github `
-            --repoUrl $RepositoryUrl `
-            --outputDir $releasesDir `
-            --publish `
-            --releaseName "StreamOrchestra v$Version" `
-            --tag "v$Version" `
-            --token $token
-        if ($LASTEXITCODE -ne 0) { throw "vpk upload failed." }
-
-        if ($null -ne $releaseNotes) {
-            Write-Host "[release] Writing release notes to the GitHub release body..."
-            try {
-                Set-GitHubReleaseBody -RepositoryUrl $RepositoryUrl -Tag "v$Version" -Body $releaseNotes -Token $token
-            }
-            catch {
-                # The release is already published and the app still reads the notes from releases.win.json.
-                Write-Warning "[release] Could not update the GitHub release body: $($_.Exception.Message)"
-            }
+    if ($null -ne $releaseNotes) {
+        Write-Host "[release] Writing release notes to the GitHub release body..."
+        try {
+            Set-GitHubReleaseBody -Tag "v$Version" -Body $releaseNotes
+        }
+        catch {
+            # The release is already published and the app still reads the notes from releases.win.json.
+            Write-Warning "[release] Could not update the GitHub release body: $($_.Exception.Message)"
         }
     }
 }

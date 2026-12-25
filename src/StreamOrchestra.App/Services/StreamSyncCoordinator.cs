@@ -42,6 +42,7 @@ public sealed class StreamSyncCoordinator
     private const double PreciseTrimLimit = 0.01;
     private const double PreciseTrimErrorLimitMs = 300;
     private static readonly TimeSpan PreciseSeekCooldown = TimeSpan.FromSeconds(6);
+    private static readonly TimeSpan AudioSampleFreshness = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan AudioAnalysisInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan PreciseTimelineFreshness = TimeSpan.FromSeconds(12);
 
@@ -64,6 +65,9 @@ public sealed class StreamSyncCoordinator
     private bool _audioAnalysisRunning;
     private DateTimeOffset _lastAudioAnalysisAtUtc = DateTimeOffset.MinValue;
     private int? _audioReferenceSlotId;
+    private int _audioGeneration;
+    private bool _referenceWasReady;
+    private DateTimeOffset? _referenceWaitSinceUtc;
 
     // 환경 변수 STREAM_ORCHESTRA_SYNC_TRACE에 파일 경로를 주면 1초마다 동기화 상태를 한 줄씩 남긴다.
     private readonly string? _tracePath = Environment.GetEnvironmentVariable("STREAM_ORCHESTRA_SYNC_TRACE");
@@ -96,11 +100,9 @@ public sealed class StreamSyncCoordinator
         }
 
         IsAudioAlignmentEnabled = enabled;
-        foreach (var member in _members.Values)
-        {
-            member.ResetAudio();
-        }
-
+        _referenceWaitSinceUtc = null;
+        _referenceWasReady = false;
+        ResetAudioAlignment();
         ApplyAudioCapture();
         StateChanged?.Invoke();
     }
@@ -110,6 +112,7 @@ public sealed class StreamSyncCoordinator
         if (IsEnabled && IsAudioAlignmentEnabled && _members.TryGetValue(slotId, out var member))
         {
             member.Audio.Add(chunk);
+            member.LastAudioAtUtc = DateTimeOffset.UtcNow;
         }
     }
 
@@ -137,6 +140,50 @@ public sealed class StreamSyncCoordinator
 
     public int EffectiveSafetyDelayMs => _effectiveSafetyDelayMs;
 
+    public int? ReferenceSlotId { get; private set; }
+    public string ReferenceNotice { get; private set; } = "";
+    public event Action? ReferenceReleased;
+
+    public bool SetReference(int? slotId)
+    {
+        if (slotId == ReferenceSlotId || (slotId is int id && !_members.ContainsKey(id)))
+        {
+            return false;
+        }
+
+        ReferenceSlotId = slotId;
+        ReferenceNotice = "";
+        _referenceWasReady = false;
+        _referenceWaitSinceUtc = null;
+        ResetAudioAlignment();
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    private void ReleaseReference(string reason)
+    {
+        ReferenceNotice = $"{ReferenceSlotId}번 {reason} · 자동 선택으로 전환";
+        ReferenceSlotId = null;
+        _referenceWasReady = false;
+        _referenceWaitSinceUtc = null;
+        ResetAudioAlignment();
+        ReferenceReleased?.Invoke();
+    }
+
+    private void ResetAudioAlignment()
+    {
+        _audioGeneration++;
+        _audioReferenceSlotId = null;
+        _lastAudioAnalysisAtUtc = DateTimeOffset.MinValue;
+        foreach (var member in _members.Values)
+        {
+            member.ResetAudio();
+            member.RateTrim = 0;
+            member.LargeErrorTicks = 0;
+            member.LastErrorMs = null;
+        }
+    }
+
     public bool ContainsMember(int slotId) => _members.ContainsKey(slotId);
 
     public void LoadPreset(SyncGroupPreset? preset)
@@ -154,10 +201,19 @@ public sealed class StreamSyncCoordinator
             }
         }
 
+        _timer.Stop();
+        _startedAtUtc = null;
+        IsEnabled = false;
+        IsAudioAlignmentEnabled = normalized.AudioAlignmentEnabled;
+        ReferenceSlotId = normalized.ReferenceSlotId is int id && _members.ContainsKey(id) ? id : null;
+        ReferenceNotice = "";
+        _referenceWasReady = false;
+        _referenceWaitSinceUtc = null;
+        ResetAudioAlignment();
+        ApplyAudioCapture();
         _minimumSafetyDelayMs = normalized.MinimumSafetyDelayMs;
         _effectiveSafetyDelayMs = _minimumSafetyDelayMs;
         RuntimeState = SyncRuntimeState.Stopped;
-        IsEnabled = false;
         UpdateBadges(DateTimeOffset.UtcNow);
         StateChanged?.Invoke();
     }
@@ -166,6 +222,8 @@ public sealed class StreamSyncCoordinator
     {
         return SyncPresetNormalizationService.Normalize(new SyncGroupPreset
         {
+            AudioAlignmentEnabled = IsAudioAlignmentEnabled,
+            ReferenceSlotId = ReferenceSlotId,
             MinimumSafetyDelayMs = _minimumSafetyDelayMs,
             Members = _members.Values
                 .OrderBy(member => member.SlotId)
@@ -180,6 +238,15 @@ public sealed class StreamSyncCoordinator
     }
 
     public bool AddMember(int slotId)
+    {
+        if (!TryAddMember(slotId)) return false;
+
+        ApplyAudioCapture();
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    private bool TryAddMember(int slotId)
     {
         if (_members.ContainsKey(slotId) ||
             _members.Count >= SlotProfileGroupMapping.MaxSlotCount ||
@@ -197,33 +264,62 @@ public sealed class StreamSyncCoordinator
             _members[slotId].IsTemporarilyExcluded = true;
             _members[slotId].RejoinReadyTicks = 0;
         }
-        ApplyAudioCapture();
-        StateChanged?.Invoke();
         return true;
     }
 
-    public async Task<bool> RemoveMemberAsync(int slotId)
+    public Task<bool> RemoveMemberAsync(int slotId) => ApplyMembershipAsync([slotId], []);
+
+    public async Task<bool> ApplyMembershipAsync(IEnumerable<int> editableIds, IEnumerable<int> selectedIds,
+        int? referenceId = null, bool updateReference = false)
     {
-        if (!_members.Remove(slotId) || !_targets.TryGetValue(slotId, out var target))
+        var editable = editableIds.ToHashSet();
+        var selected = selectedIds.Intersect(editable).ToHashSet();
+        var removed = editable.Except(selected).Where(_members.ContainsKey).ToArray();
+        foreach (var id in removed)
         {
-            return false;
+            _members.Remove(id);
+        }
+
+        var changed = removed.Length > 0;
+        foreach (var id in selected)
+        {
+            changed |= TryAddMember(id);
+        }
+
+        if (updateReference) changed |= SetReference(referenceId);
+        if (!changed) return false;
+
+        if (ReferenceSlotId is int pinned && removed.Contains(pinned))
+        {
+            ReleaseReference("그룹에서 제거됨");
+        }
+        else if (_audioReferenceSlotId is int reference && removed.Contains(reference))
+        {
+            ResetAudioAlignment();
         }
 
         ApplyAudioCapture();
-        await target.ExecuteSyncCommandAsync(new SyncCommand(SyncCommandType.ResetRate));
-        if (_pausedForRecovery)
+        var resume = _pausedForRecovery;
+        await Task.WhenAll(removed.Select(async id =>
         {
-            await target.ExecuteSyncCommandAsync(new SyncCommand(SyncCommandType.Resume));
-        }
-        target.SetSyncBadge(new SyncBadgeState(false, RuntimeState, SyncTimelineSource.None, null, ""));
+            var target = _targets[id];
+            target.SetSyncBadge(new SyncBadgeState(false, RuntimeState, SyncTimelineSource.None, null, ""));
+            await target.ExecuteSyncCommandAsync(new SyncCommand(SyncCommandType.ResetRate));
+            if (resume && !_members.ContainsKey(id))
+            {
+                await target.ExecuteSyncCommandAsync(new SyncCommand(SyncCommandType.Resume));
+            }
+        }));
 
         if (IsEnabled && _members.Count < 2)
         {
             await EnterWaitingStateAsync(DateTimeOffset.UtcNow);
-            return true;
+        }
+        else
+        {
+            StateChanged?.Invoke();
         }
 
-        StateChanged?.Invoke();
         return true;
     }
 
@@ -234,6 +330,7 @@ public sealed class StreamSyncCoordinator
             return false;
         }
 
+        member.LastErrorMs = null;
         member.ManualDelayMs = Math.Clamp(
             manualDelayMs,
             -SyncPresetNormalizationService.MaximumManualDelayMs,
@@ -283,6 +380,12 @@ public sealed class StreamSyncCoordinator
         var nextKey = SyncPresetNormalizationService.CreateStreamKey(target.CurrentUrl);
         if (string.IsNullOrWhiteSpace(nextKey))
         {
+            if (IsEnabled && IsAudioAlignmentEnabled && ReferenceSlotId == slotId && _referenceWasReady)
+            {
+                ReleaseReference("방송 연결 종료");
+                return true;
+            }
+
             return false;
         }
 
@@ -297,12 +400,20 @@ public sealed class StreamSyncCoordinator
             return false;
         }
 
-        member.CalibratedStreamUrl = nextKey;
-        member.ManualDelayMs = 0;
-        member.LastErrorMs = null;
-        member.ForceUserSeek = false;
-        // 다른 방송이 되었으니 이전 방송에서 구한 소리 보정은 맞지 않는다.
-        member.ResetAudio();
+        // 교체 전의 속도, 오차, 소리 샘플과 대기 중인 분석 결과를 모두 폐기한다.
+        _members[slotId] = new MemberRuntime(slotId, 0, nextKey)
+        {
+            IsTemporarilyExcluded = IsEnabled
+        };
+        _audioGeneration++;
+        if (ReferenceSlotId == slotId)
+        {
+            ReleaseReference("방송 변경");
+        }
+        else if (_audioReferenceSlotId == slotId)
+        {
+            ResetAudioAlignment();
+        }
         return true;
     }
 
@@ -349,6 +460,9 @@ public sealed class StreamSyncCoordinator
     {
         _timer.Stop();
         IsEnabled = false;
+        _referenceWasReady = false;
+        _referenceWaitSinceUtc = null;
+        ResetAudioAlignment();
         RuntimeState = SyncRuntimeState.Stopped;
         _startedAtUtc = null;
         _recoveryStartedAtUtc = null;
@@ -386,6 +500,7 @@ public sealed class StreamSyncCoordinator
         }
 
         var controllable = GetControllableMembers(now);
+        SelectAudioReference(now, controllable);
         if (await TryRejoinRecoveredMembersAsync(now, controllable))
         {
             return;
@@ -444,43 +559,70 @@ public sealed class StreamSyncCoordinator
         }
 
         var firstAlignment = RuntimeState is SyncRuntimeState.Preparing or SyncRuntimeState.Waiting;
+        var generation = _audioGeneration;
         await AlignMembersAsync(now, active, resumeAfter: firstAlignment);
-        ScheduleAudioAnalysis(now, active);
+        if (generation == _audioGeneration && IsEnabled)
+        {
+            ScheduleAudioAnalysis(now, active);
+        }
     }
 
-    /// <summary>
-    /// 정밀 시계가 있는 방송들 가운데 슬롯 번호가 가장 작은 것을 기준으로, 나머지의 소리가 기준과
-    /// 얼마나 어긋나는지 잰다. 계산은 화면을 막지 않도록 다른 스레드에서 하고 결과만 돌아와서 반영한다.
-    /// </summary>
+    private void SelectAudioReference(DateTimeOffset now, IReadOnlyList<ControllableMember> controllable)
+    {
+        var eligible = controllable
+            .Where(item => !item.Member.IsTemporarilyExcluded && !item.Snapshot.Buffering &&
+                           GetPreciseOffset(item.Target, now) is not null)
+            .Select(item => item.Member.SlotId)
+            .Order()
+            .ToArray();
+        if (IsAudioAlignmentEnabled && ReferenceSlotId is int pinned)
+        {
+            if (eligible.Contains(pinned))
+            {
+                _referenceWasReady = true;
+            }
+            else if (_referenceWasReady || now - (_referenceWaitSinceUtc ??= now) >= PreparationTimeout)
+            {
+                ReleaseReference("신호 또는 정밀 시각 끊김");
+            }
+        }
+
+        int? next = IsAudioAlignmentEnabled && eligible.Length >= 2
+            ? ReferenceSlotId is int id && eligible.Contains(id) ? id : eligible[0]
+            : null;
+        if (_audioReferenceSlotId != next)
+        {
+            if (_audioReferenceSlotId is not null)
+            {
+                ResetAudioAlignment();
+            }
+
+            _audioReferenceSlotId = next;
+        }
+    }
+
     private void ScheduleAudioAnalysis(DateTimeOffset now, IReadOnlyList<ControllableMember> active)
     {
-        if (!IsAudioAlignmentEnabled || _audioAnalysisRunning ||
+        if (_audioReferenceSlotId is not int referenceId || _audioAnalysisRunning ||
             now - _lastAudioAnalysisAtUtc < AudioAnalysisInterval)
         {
             return;
         }
 
+        // 오래된 샘플을 다시 분석해 마지막 확인 시각을 갱신하지 않는다.
         var precise = active
+            .Where(item => !item.Snapshot.Buffering && now - item.Member.LastAudioAtUtc <= AudioSampleFreshness)
             .Select(item => (item.Member, Offset: GetPreciseOffset(item.Target, now)))
             .Where(item => item.Offset is not null)
-            .OrderBy(item => item.Member.SlotId)
+            .OrderByDescending(item => item.Member.SlotId == referenceId)
             .ToArray();
-        if (precise.Length < 2)
+        if (precise.Length < 2 || precise[0].Member.SlotId != referenceId)
         {
             return;
         }
 
+        var generation = _audioGeneration;
         var reference = precise[0];
-        if (_audioReferenceSlotId != reference.Member.SlotId)
-        {
-            // 기준이 바뀌면 진행 중이던 확인 횟수는 버린다. 이미 적용한 보정값은 그대로 둔다.
-            _audioReferenceSlotId = reference.Member.SlotId;
-            foreach (var item in precise)
-            {
-                item.Member.AudioTracker.ClearPending();
-            }
-        }
-
         var referenceFrames = reference.Member.Audio.Snapshot();
         var referenceCorrection = reference.Member.AudioTracker.OffsetMs ?? 0;
         var jobs = precise.Skip(1).Select(item => (
@@ -504,6 +646,11 @@ public sealed class StreamSyncCoordinator
                     job.Offset,
                     job.CenterLagMs,
                     job.RangeMs)).ToArray());
+                if (generation != _audioGeneration)
+                {
+                    return;
+                }
+
                 for (var index = 0; index < jobs.Length; index++)
                 {
                     // 추적기는 "기준의 보정 − 시차"를 이 방송의 보정으로 삼는다.
@@ -512,6 +659,10 @@ public sealed class StreamSyncCoordinator
                         match is null ? null : match with { LagMs = match.LagMs - referenceCorrection },
                         now);
                     jobs[index].Member.LastAudioScore = match?.Score;
+                    if (jobs[index].Member.AudioTracker.LastConfirmedAtUtc == now)
+                    {
+                        reference.Member.LastReferenceMatchAtUtc = now;
+                    }
                 }
             }
             catch
@@ -740,6 +891,7 @@ public sealed class StreamSyncCoordinator
         IReadOnlyList<ControllableMember> active,
         bool resumeAfter)
     {
+        var started = _startedAtUtc;
         var baseSafety = CalculateBaseSafetyDelay(now, active);
         _effectiveSafetyDelayMs = Math.Max(_effectiveSafetyDelayMs, baseSafety);
         var timelines = active
@@ -781,6 +933,7 @@ public sealed class StreamSyncCoordinator
             var effectiveMediaTime = SyncPlayerMediaClock.GetEffectiveMediaTime(item.Snapshot);
             var errorMs = (effectiveMediaTime - target.Value) * 1000;
             item.Member.LastErrorMs = errorMs;
+            item.Member.LastConfirmedAtUtc = timeline?.ObservedAtUtc ?? item.Snapshot.ObservedAtUtc;
             errors.Add(errorMs);
             hasEstimatedMember |= timeline is null;
             if (isPreciseGroup && item.Snapshot.BufferSec is { } bufferSec)
@@ -846,6 +999,7 @@ public sealed class StreamSyncCoordinator
                 await Task.WhenAll(recoveryTasks);
             }
         }
+        if (!IsEnabled || started != _startedAtUtc) return;
         if (resumeAfter)
         {
             var resumeCommands = active.Select(item =>
@@ -871,6 +1025,7 @@ public sealed class StreamSyncCoordinator
             }
         }
 
+        if (!IsEnabled || started != _startedAtUtc) return;
         var hasExcludedMember = _members.Values.Any(member => member.IsTemporarilyExcluded);
         RuntimeState = hasEstimatedMember || hasExcludedMember || _members.Values.Any(member => member.LastCommandFailed)
             ? SyncRuntimeState.Degraded
@@ -1124,42 +1279,48 @@ public sealed class StreamSyncCoordinator
         _stableSinceUtc = now;
     }
 
+    private SyncMemberSnapshot? GetReadySnapshot(IStreamSyncTarget target, DateTimeOffset now)
+    {
+        if (target.LatestSyncSnapshot is not
+                { HasVideo: true, IsSoop: true, PlayerProgressHealthy: true, Seeking: false } snapshot ||
+            !IsSnapshotFresh(snapshot, now))
+        {
+            return null;
+        }
+
+        var ranges = SyncMediaRangePolicy.GetSeekableRanges(snapshot);
+        var current = SyncMediaRangePolicy.FindContainingRange(ranges,
+            SyncPlayerMediaClock.GetEffectiveMediaTime(snapshot));
+        return current is null ? null : snapshot with
+        {
+            SeekableRanges = ranges,
+            SeekableStart = ranges[0].StartSeconds,
+            SeekableEnd = ranges[^1].EndSeconds,
+            CurrentSeekableRange = current
+        };
+    }
+
+    internal bool IsReferenceCandidate(int slotId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _targets.TryGetValue(slotId, out var target) &&
+               GetReadySnapshot(target, now) is { Buffering: false } &&
+               GetPreciseOffset(target, now) is not null;
+    }
+
     private IReadOnlyList<ControllableMember> GetControllableMembers(DateTimeOffset now)
     {
-        return _members.Values
-            .Select(member =>
+        var result = new List<ControllableMember>();
+        foreach (var member in _members.Values)
+        {
+            var target = _targets[member.SlotId];
+            if (GetReadySnapshot(target, now) is { } snapshot)
             {
-                if (!_targets.TryGetValue(member.SlotId, out var target) ||
-                    target.LatestSyncSnapshot is not { } snapshot ||
-                    !IsSnapshotFresh(snapshot, now) ||
-                    !snapshot.HasVideo ||
-                    !snapshot.IsSoop ||
-                    !snapshot.PlayerProgressHealthy ||
-                    snapshot.Seeking)
-                {
-                    return null;
-                }
+                result.Add(new ControllableMember(member, target, snapshot));
+            }
+        }
 
-                var seekableRanges = SyncMediaRangePolicy.GetSeekableRanges(snapshot);
-                var currentRange = SyncMediaRangePolicy.FindContainingRange(
-                    seekableRanges,
-                    SyncPlayerMediaClock.GetEffectiveMediaTime(snapshot));
-                if (seekableRanges.Count == 0 || currentRange is null)
-                {
-                    return null;
-                }
-
-                snapshot = snapshot with
-                {
-                    SeekableRanges = seekableRanges,
-                    SeekableStart = seekableRanges[0].StartSeconds,
-                    SeekableEnd = seekableRanges[^1].EndSeconds,
-                    CurrentSeekableRange = currentRange
-                };
-                return new ControllableMember(member, target, snapshot);
-            })
-            .OfType<ControllableMember>()
-            .ToArray();
+        return result;
     }
 
     private static bool IsCommandVerified(SyncCommand command, SyncCommandResult result) =>
@@ -1257,42 +1418,47 @@ public sealed class StreamSyncCoordinator
     private SyncMemberViewState CreateMemberViewState(MemberRuntime member, DateTimeOffset now)
     {
         var target = _targets[member.SlotId];
-        var snapshot = target.LatestSyncSnapshot;
-        var ready = snapshot is not null &&
-                    IsSnapshotFresh(snapshot, now) &&
-                    snapshot.HasVideo && snapshot.IsSoop &&
-                    snapshot.SeekableStart is not null && snapshot.SeekableEnd is not null;
+        var snapshot = GetReadySnapshot(target, now);
+        var ready = snapshot is not null;
         var timeline = ready ? GetFreshTimeline(target, now) : null;
-        var source = !ready
-            ? SyncTimelineSource.None
-            : timeline?.Source ?? SyncTimelineSource.LiveEdgeEstimate;
-        var statusText = !ready
-            ? "신호 대기"
-            : member.IsTemporarilyExcluded
-                ? "복구 대기"
-                : source == SyncTimelineSource.LiveEdgeEstimate
-                    ? "추정"
-                    : timeline?.IsMediaOffsetPrecise != true
-                        ? "플랫폼 시각"
-                        : member.SlotId == _audioReferenceSlotId && IsAudioAlignmentEnabled
-                            ? "소리 기준"
-                            : member.AudioTracker.OffsetMs is not { } audioOffset
-                                ? "서버 시각"
-                                : member.AudioTracker.IsTracking(now)
-                                    ? $"소리 보정 {audioOffset:+0;-0}ms"
-                                    : $"소리 보정 유지 {audioOffset:+0;-0}ms";
+        var source = ready ? timeline?.Source ?? SyncTimelineSource.LiveEdgeEstimate : SyncTimelineSource.None;
+        var excluded = IsEnabled && member.IsTemporarilyExcluded;
+        var precise = timeline is { IsMediaOffsetPrecise: true, MediaToUtcOffsetMs: not null };
+        var audio = precise && IsAudioAlignmentEnabled ? member.AudioTracker.OffsetMs : null;
+        var statusText = (IsEnabled, excluded, ready) switch
+        {
+            (false, _, _) => "정지",
+            (_, true, _) => "일시 제외 · 복구 대기",
+            (_, _, false) => "신호 대기",
+            _ when source == SyncTimelineSource.LiveEdgeEstimate => "라이브 엣지 추정",
+            _ when member.SlotId == _audioReferenceSlotId && precise => "소리 기준",
+            _ when audio is { } offset => member.AudioTracker.IsTracking(now)
+                ? $"소리 보정 {offset:+0;-0;0}ms"
+                : $"소리 보정 유지 {offset:+0;-0;0}ms",
+            _ when source == SyncTimelineSource.ProgramDateTime => "플랫폼 시각 (PDT)",
+            _ => "서버 시각"
+        };
 
+        var audioConfirmed = member.SlotId == _audioReferenceSlotId && precise
+            ? member.LastReferenceMatchAtUtc
+            : audio is not null ? member.AudioTracker.LastConfirmedAtUtc : null;
         return new SyncMemberViewState(
             member.SlotId,
             target.SyncDisplayName,
             target.CurrentUrl,
             ready,
-            member.IsTemporarilyExcluded,
+            excluded,
             source,
             snapshot?.BufferSec,
-            member.LastErrorMs,
+            ready && !excluded && RuntimeState is SyncRuntimeState.Running or SyncRuntimeState.Degraded
+                ? member.LastErrorMs : null,
             member.ManualDelayMs,
-            statusText);
+            statusText)
+        {
+            CanBeAudioReference = precise && !excluded && snapshot?.Buffering == false,
+            IsAudioConfirmation = audioConfirmed is not null,
+            LastConfirmedAtUtc = audioConfirmed ?? member.LastConfirmedAtUtc
+        };
     }
 
     private void UpdateBadges(DateTimeOffset now)
@@ -1370,12 +1536,20 @@ public sealed class StreamSyncCoordinator
 
         public SyncAudioOffsetTracker AudioTracker { get; } = new();
 
+        public DateTimeOffset? LastReferenceMatchAtUtc { get; set; }
+
+        public DateTimeOffset? LastAudioAtUtc { get; set; }
+
+        public DateTimeOffset? LastConfirmedAtUtc { get; set; }
+
         public double? LastAudioScore { get; set; }
 
         public SyncCommand? LastCommand { get; set; }
 
         public void ResetAudio()
         {
+            LastReferenceMatchAtUtc = null;
+            LastAudioAtUtc = null;
             Audio.Clear();
             AudioTracker.Reset();
             LastAudioScore = null;

@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore StreamOrchestra.slnx
+
+      - name: Build
+        run: dotnet build StreamOrchestra.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test StreamOrchestra.slnx -c Release --no-build --nologo
+
+      - name: Check Windows packaging
+        shell: pwsh
+        run: ./scripts/release.ps1 -Version 0.0.1 -SkipTests -SkipUpload

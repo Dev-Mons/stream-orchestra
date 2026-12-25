@@ -27,10 +27,10 @@ public sealed partial class RecordingToolService
     };
     private readonly HttpClient _httpClient;
 
-    public RecordingToolService(HttpClient? httpClient = null)
+    public RecordingToolService(HttpClient? httpClient = null, string? toolsFolder = null)
     {
         _httpClient = httpClient ?? SharedHttpClient;
-        ToolsFolder = Path.Combine(
+        ToolsFolder = toolsFolder ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "StreamOrchestra",
             "Tools");

@@ -1,9 +1,99 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using System.Xml.Linq;
+using StreamOrchestra.App.Models;
+using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.Tests;
 
 public sealed class RecordingWindowLayoutTests
 {
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) yield return match;
+            foreach (var descendant in Descendants<T>(child)) yield return descendant;
+        }
+    }
+
+    [Fact]
+    public Task MinimumWidthKeepsTitleAndDetailValuesVisible() =>
+        SessionProtectionTests.OnDispatcher(async () =>
+        {
+            var folder = Directory.CreateTempSubdirectory();
+            var window = new App.Views.RecordingWindow(null, new RecordingCatalogStorageService(folder.FullName),
+                folder.FullName, null, new RecordingToolService(toolsFolder: folder.FullName))
+                { ShowInTaskbar = false, Opacity = 0, Width = 1020, MinHeight = 680, Height = 680 };
+            try
+            {
+                window.Show();
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                var request = new RecordingRequest("https://play.sooplive.com/test", folder.FullName, "best", DateTimeOffset.Now);
+                var session = new RecordingSessionViewModel("job", request, displayName: "채널 A");
+                window.Track(session, Task.FromResult(new RecordingResult(RecordingCompletion.Completed, 0, "ok")));
+                window.RecordingListBox.SelectedItem = session;
+                window.UpdateLayout();
+                var title = Descendants<TextBlock>(window.RecordingListBox).Single(t => t.Text == session.DisplayName);
+                Assert.Equal(Color.FromRgb(0xF3, 0xF6, 0xFA), Assert.IsType<SolidColorBrush>(title.Foreground).Color);
+                var host = window.SelectedDetailHost;
+                var viewport = Descendants<ScrollContentPresenter>(host).First();
+                foreach (var value in new[] { session.StateLabel, session.ElapsedText, session.FileSizeText })
+                {
+                    var block = Descendants<TextBlock>(host).Single(t => t.Text == value);
+                    var right = block.TranslatePoint(new Point(block.ActualWidth, 0), viewport).X;
+                    Assert.InRange(right, 1, viewport.ActualWidth + 1);
+                    var natural = new TextBlock
+                    {
+                        Text = value, FontFamily = block.FontFamily, FontSize = block.FontSize, FontWeight = block.FontWeight
+                    };
+                    natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    Assert.True(block.ActualWidth >= natural.DesiredSize.Width - 1,
+                        $"{value}: {block.ActualWidth} / {natural.DesiredSize.Width}");
+                }
+            }
+            finally
+            {
+                window.Close();
+                folder.Delete(true);
+            }
+        });
+
+    [Fact]
+    public Task SuccessfulRecheckClearsHistorySaveWarning() =>
+        SessionProtectionTests.OnDispatcher(async () =>
+        {
+            var folder = Directory.CreateTempSubdirectory();
+            var request = new RecordingRequest("https://play.sooplive.com/test", folder.FullName, "best", DateTimeOffset.Now);
+            using var session = new RecordingSessionViewModel("job", request);
+            new RecordingHistoryService(folder.FullName).Begin(session);
+            App.Views.RecordingWindow window;
+            using (File.Open(Path.Combine(folder.FullName, "recording-history.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                window = new App.Views.RecordingWindow(null, new RecordingCatalogStorageService(folder.FullName),
+                    folder.FullName, null, new RecordingToolService(toolsFolder: folder.FullName))
+                    { ShowInTaskbar = false, Opacity = 0 };
+            }
+            try
+            {
+                window.Show();
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Assert.Equal(Visibility.Visible, window.HistoryWarning.Visibility);
+                window.HistoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                var recheck = Descendants<Button>(window.HistoryList).Single(b => Equals(b.Content, "파일 재검사"));
+                recheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(Visibility.Collapsed, window.HistoryWarning.Visibility);
+            }
+            finally
+            {
+                window.Close();
+                folder.Delete(true);
+            }
+        });
+
     [Fact]
     public void RecordingWorkspace_ProvidesQueueSelectionAndFriendlyDetailView()
     {

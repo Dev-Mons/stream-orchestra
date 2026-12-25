@@ -44,8 +44,9 @@ public sealed class WorkspacePresetNormalizationService
             SlotId = slotId,
             StreamUrl = streamUrl,
             StreamName = CreateNormalizedStreamName(streamUrl, source.StreamName),
+            Channel = source.Channel?.Normalize() ?? new(),
             Muted = source.Muted,
-            VolumePercent = Math.Clamp(source.VolumePercent, 0, 100),
+            VolumePercent = new VolumePolicy(source.VolumePercent).Setting,
             ProfileGroupId = GetProfileGroupIdForSlot(slotId)
         };
     }

@@ -16,11 +16,7 @@ namespace StreamOrchestra.App.Views;
 
 public partial class StreamSlotView : UserControl, IStreamSyncTarget
 {
-    private const int MinVolumePercent = 0;
-    private const int MaxVolumePercent = 100;
     private const int InitialVolumePercent = 100;
-    private const int VolumeStepPercent = 10;
-    private const int FineVolumeStepPercent = 5;
     private static readonly TimeSpan NavigationTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PlaybackReadyTimeout = TimeSpan.FromSeconds(15);
     private static readonly Brush RemoveButtonBackground = new SolidColorBrush(Color.FromArgb(224, 31, 41, 55));
@@ -52,12 +48,34 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     private uint? _lastRecoveredBrowserProcessId;
     private bool _isInitialized;
     private bool _isMuted;
+    private int _gain = 100;
+    private long _outputRevision;
+    private bool _navigating;
+    internal ChannelSettings Channel { get; set; } = new();
+    public int ConfiguredVolume => _volumePercent;
+    public int EffectiveVolume => new VolumePolicy(ConfiguredVolume, IsMuted, _gain).Output;
+
+    internal void SetListeningGain(int gain)
+    {
+        if (_gain == gain) return;
+        _gain = gain;
+        _ = ApplyVolumeToWebPageAsync();
+    }
+
+    internal void HoldOutput()
+    {
+        _navigating = true;
+        _outputRevision++;
+        if (Browser.CoreWebView2 is { } browser) browser.IsMuted = true;
+    }
+
     private int _volumePercent = InitialVolumePercent;
     private bool _hasExplicitStreamName;
     private bool _hasPageStreamTitle;
     private string _preferredQualityKey = "master";
     private string? _playbackViewportScriptId;
-    private string? _qualityObserverScriptId;
+    internal QualityRequest Quality { get; } = new();
+    private ulong _navigationId;
     private CoreWebView2ContextMenuItem? _copyAddressContextMenuItem;
     private string? _contextMenuAddress;
     private Point? _slotDragStartPoint;
@@ -68,6 +86,17 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     private Point? _lastRemovePopupAnchor;
     private Point? _lastSwapPopupAnchor;
     private Point? _lastVolumePopupAnchor;
+
+    // Overlay brushes are shared across slot surfaces and WPF dispatchers.
+    static StreamSlotView()
+    {
+        RemoveButtonBackground.Freeze();
+        RemoveButtonBorder.Freeze();
+        SelectedRemoveButtonBackground.Freeze();
+        SelectedRemoveButtonBorder.Freeze();
+        SwapBorderBrush.Freeze();
+        SwapHighlightBrush.Freeze();
+    }
 
     public StreamSlotView(
         SlotConfiguration configuration,
@@ -136,6 +165,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     public event Action<StreamSlotView, string>? RecoveryStatusChanged;
 
     /// <summary>WebView2 콘텐츠에서 키 상태가 바뀜(가상 키 코드, 눌림 여부). 어떤 동작에 매핑됐는지는 호스트가 결정한다.</summary>
+    internal event Action? UndoLayoutRequested;
     public event Action<int, bool>? KeyStateChanged;
 
     public SlotConfiguration Configuration { get; }
@@ -144,6 +174,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     public string ProfileGroupId => Configuration.ProfileGroup.Id;
 
+    internal bool HasNavigated { get; private set; }
     public string CurrentUrl { get; private set; } = "about:blank";
 
     public string CurrentStreamName { get; private set; } = "Empty";
@@ -154,22 +185,52 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     public bool IsBrowserInitialized => _isInitialized;
 
-    public async Task NavigateAsync(string url, string? streamName = null)
+    internal event Action<StreamSlotView>? RetryRequested;
+    internal event Action<StreamSlotView>? LocationReplaced;
+
+    internal void ShowRestoreFailure(string? name)
+    {
+        RestoreFailureText.Text = name + " · 열지 못했습니다";
+        RestoreFailure.Visibility = Visibility.Visible;
+        Browser.Visibility = Visibility.Hidden;
+    }
+
+    internal void HideRestoreFailure()
+    {
+        RestoreFailure.Visibility = Visibility.Collapsed;
+        Browser.Visibility = Visibility.Visible;
+    }
+
+    private void RetryRestore_Click(object sender, RoutedEventArgs e) => RetryRequested?.Invoke(this);
+
+    private async void ClearRestore_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ClearAsync(); }
+        catch (Exception ex) { ReportRecoveryStatus(ex.Message); }
+    }
+
+    public Task NavigateAsync(string url, string? streamName = null) =>
+        NavigateAsync(url, streamName, CancellationToken.None);
+
+    internal async Task NavigateAsync(string url, string? streamName, CancellationToken token)
     {
         var normalizedUrl = _navigationService.NormalizeUrl(url);
-        await _navigationGate.WaitAsync();
+        await _navigationGate.WaitAsync(token);
         try
         {
+            token.ThrowIfCancellationRequested();
+            HasNavigated = false;
             _hasExplicitStreamName = _navigationService.IsMeaningfulDisplayName(streamName);
             _hasPageStreamTitle = false;
             UpdateCurrentLocation(
                 normalizedUrl,
                 _hasExplicitStreamName ? streamName!.Trim() : _navigationService.CreateDisplayName(normalizedUrl));
 
-            await EnsureInitializedAsync();
+            await EnsureInitializedAsync(token).WaitAsync(token);
+            token.ThrowIfCancellationRequested();
             await RunNavigationAndWaitAsync(
                 () => Browser.CoreWebView2.Navigate(normalizedUrl),
-                NavigationTimeout);
+                NavigationTimeout, token);
         }
         finally
         {
@@ -198,17 +259,17 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         }
     }
 
-    public async Task WaitForPlaybackReadyAsync()
+    public async Task WaitForPlaybackReadyAsync(CancellationToken token = default)
     {
         if (!IsSoopUrl(CurrentUrl))
         {
             return;
         }
 
-        await _navigationGate.WaitAsync();
+        await _navigationGate.WaitAsync(token);
         try
         {
-            await WaitForPlaybackReadyCoreAsync(PlaybackReadyTimeout);
+            await WaitForPlaybackReadyCoreAsync(PlaybackReadyTimeout, token);
         }
         finally
         {
@@ -219,7 +280,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     /// <summary>세션 복원·전체 볼륨 변경 등 외부 요청으로 볼륨을 오버레이 없이 적용한다.</summary>
     public void SetVolumePercentSilently(int volumePercent)
     {
-        var clamped = Math.Clamp(volumePercent, MinVolumePercent, MaxVolumePercent);
+        var clamped = new VolumePolicy(volumePercent).Setting;
         if (_volumePercent == clamped)
         {
             return;
@@ -230,11 +291,20 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         VolumeChanged?.Invoke(this);
     }
 
-    public async Task ClearAsync()
+    public Task ClearAsync()
     {
-        await _navigationGate.WaitAsync();
+        HideRestoreFailure();
+        LocationReplaced?.Invoke(this);
+        UpdateCurrentLocation("about:blank", "Empty");
+        return ClearAsync(CancellationToken.None);
+    }
+
+    internal async Task ClearAsync(CancellationToken token)
+    {
+        await _navigationGate.WaitAsync(token);
         try
         {
+            token.ThrowIfCancellationRequested();
             _hasExplicitStreamName = false;
             _hasPageStreamTitle = false;
             UpdateCurrentLocation("about:blank", "Empty");
@@ -246,7 +316,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             await EnsureInitializedAsync();
             await RunNavigationAndWaitAsync(
                 () => Browser.CoreWebView2.Navigate("about:blank"),
-                TimeSpan.FromSeconds(5));
+                TimeSpan.FromSeconds(5), token);
         }
         finally
         {
@@ -254,25 +324,28 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         }
     }
 
+    internal Task StopPlaybackForReplacementAsync(CancellationToken token) => ClearAsync(token);
+
     public async Task StopPlaybackForReplacementAsync()
     {
         await ClearAsync();
     }
 
-    public async Task<StreamQualityApplyResult> ApplyQualityAsync(string qualityKey)
-    {
-        try
-        {
-            _preferredQualityKey = NormalizeQualityKey(qualityKey);
-            await EnsureInitializedAsync();
-            await RefreshQualityObserverScriptAsync();
+    internal bool AllowFallback { get; set; }
+    internal string PreferredQuality => _preferredQualityKey;
 
-            return await ClickCurrentPlayerQualityAsync(_preferredQualityKey);
-        }
-        catch (Exception ex)
-        {
-            return new StreamQualityApplyResult(false, ex.Message);
-        }
+    internal void PreferQuality(string key) => _preferredQualityKey = NormalizeQualityKey(key);
+
+    public Task ApplyQualityAsync(string qualityKey)
+    {
+        PreferQuality(qualityKey);
+        var label = FormatQualityLabel(_preferredQualityKey);
+        return Quality.ApplyAsync(click =>
+            Browser.CoreWebView2 is { } core
+                ? core.ExecuteScriptAsync(QualityScript(label, click, AllowFallback))
+                : Task.FromResult(JsonSerializer.Serialize(
+                    new StreamQualityApplyResult(QualityState.Deferred, "플레이어 준비 중"))),
+            timeoutMs: Browser.CoreWebView2 is null ? 250 : 8000);
     }
 
     public SlotRuntimeState CreateRuntimeState()
@@ -290,12 +363,9 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     public void SetMuted(bool isMuted, bool suppressQualityUpdate = false)
     {
-        _isMuted = false;
-
-        if (Browser.CoreWebView2 is not null)
-        {
-            Browser.CoreWebView2.IsMuted = false;
-        }
+        _isMuted = isMuted;
+        _ = ApplyVolumeToWebPageAsync();
+        VolumeChanged?.Invoke(this);
     }
 
     // 제거 버튼을 슬롯 오른쪽 하단에 붙일 때 두는 여백(px).
@@ -562,9 +632,9 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         }
     }
 
-    private async Task EnsureInitializedAsync()
+    private async Task EnsureInitializedAsync(CancellationToken token = default)
     {
-        await _initializationGate.WaitAsync();
+        await _initializationGate.WaitAsync(token);
         try
         {
             if (_isInitialized)
@@ -592,8 +662,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             await InitializeStreamSyncAsync();
             AttachCoreWebViewEvents(Browser.CoreWebView2);
 
-            _isMuted = false;
-            Browser.CoreWebView2.IsMuted = false;
+            Browser.CoreWebView2.IsMuted = true;
             _isInitialized = true;
 
             InitializationOverlay.Visibility = Visibility.Collapsed;
@@ -605,8 +674,9 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         }
     }
 
-    private async Task RunNavigationAndWaitAsync(Action startNavigation, TimeSpan timeout)
+    private async Task RunNavigationAndWaitAsync(Action startNavigation, TimeSpan timeout, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (Browser.CoreWebView2 is null)
         {
             throw new InvalidOperationException("WebView2 is not initialized.");
@@ -636,11 +706,16 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         try
         {
             startNavigation();
-            var result = await navigationCompleted.Task.WaitAsync(timeout);
+            var result = await navigationCompleted.Task.WaitAsync(timeout, token);
             if (!result.IsSuccess)
             {
                 throw new InvalidOperationException($"WebView2 navigation failed: {result.WebErrorStatus}.");
             }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+            Browser.CoreWebView2.Stop();
+            throw;
         }
         finally
         {
@@ -651,6 +726,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void AttachCoreWebViewEvents(CoreWebView2 coreWebView)
     {
+        coreWebView.NavigationStarting += CoreWebView2_NavigationStarting;
         coreWebView.NavigationCompleted += CoreWebView2_NavigationCompleted;
         coreWebView.SourceChanged += CoreWebView2_SourceChanged;
         coreWebView.DocumentTitleChanged += CoreWebView2_DocumentTitleChanged;
@@ -662,6 +738,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void DetachCoreWebViewEvents(CoreWebView2 coreWebView)
     {
+        coreWebView.NavigationStarting -= CoreWebView2_NavigationStarting;
         coreWebView.NavigationCompleted -= CoreWebView2_NavigationCompleted;
         coreWebView.SourceChanged -= CoreWebView2_SourceChanged;
         coreWebView.DocumentTitleChanged -= CoreWebView2_DocumentTitleChanged;
@@ -830,7 +907,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             BrowserHost.Children.Insert(Math.Max(0, oldIndex), Browser);
             _isInitialized = false;
             _playbackViewportScriptId = null;
-            _qualityObserverScriptId = null;
+            Quality.Reset();
             _syncBridgeScriptId = null;
             ResetStreamSyncObservations();
 
@@ -861,7 +938,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         return browser;
     }
 
-    private async Task WaitForPlaybackReadyCoreAsync(TimeSpan timeout)
+    private async Task WaitForPlaybackReadyCoreAsync(TimeSpan timeout, CancellationToken token = default)
     {
         var deadline = DateTimeOffset.UtcNow + timeout;
         PlaybackHealthSnapshot? lastSnapshot = null;
@@ -869,6 +946,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
         while (DateTimeOffset.UtcNow < deadline)
         {
+            token.ThrowIfCancellationRequested();
             var json = await Browser.CoreWebView2.ExecuteScriptAsync(CreatePlaybackHealthScript());
             var snapshot = JsonSerializer.Deserialize<PlaybackHealthSnapshot>(json, new JsonSerializerOptions
             {
@@ -902,7 +980,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
                 }
             }
 
-            await Task.Delay(500);
+            await Task.Delay(500, token);
         }
 
         var state = lastSnapshot is null
@@ -1000,6 +1078,8 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             ? CurrentStreamName
             : _navigationService.CreateDisplayName(normalizedUrl);
         UpdateCurrentLocation(normalizedUrl, displayName);
+        if (!e.IsNewDocument && normalizedUrl != "about:blank")
+            _ = ApplyQualityAsync(_preferredQualityKey);
     }
 
     private void CoreWebView2_DocumentTitleChanged(object? sender, object e)
@@ -1018,8 +1098,18 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         UpdateCurrentLocation(CurrentUrl, displayName);
     }
 
+    private void CoreWebView2_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        HoldOutput();
+        HasNavigated = false;
+        _navigationId = e.NavigationId;
+        Quality.Reset();
+    }
+
     private void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
+        if (e.NavigationId != _navigationId) return;
+        HasNavigated = e.IsSuccess;
         if (!e.IsSuccess)
         {
             InitializationOverlay.Visibility = Visibility.Visible;
@@ -1028,10 +1118,11 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         }
 
         InitializationOverlay.Visibility = Visibility.Collapsed;
-        Browser.CoreWebView2.IsMuted = false;
-        _isMuted = false;
+        _navigating = false;
         _ = ApplyVolumeToWebPageAsync();
         _ = EnsurePlaybackViewportAsync();
+        if (Browser.CoreWebView2.Source != "about:blank")
+            _ = ApplyQualityAsync(_preferredQualityKey);
     }
 
     private async void CoreWebView2_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -1073,6 +1164,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             return;
         }
 
+        if (message.Type.Equals("slot-select", StringComparison.OrdinalIgnoreCase))
+        {
+            if (IsVisible) SlotSelected?.Invoke(this);
+            return;
+        }
+
         if (message.Type.Equals("slot-wheel", StringComparison.OrdinalIgnoreCase))
         {
             ApplyWheelVolume(message.DeltaY, message.CtrlKey);
@@ -1090,6 +1187,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
                 UpdateCurrentLocation(CurrentUrl, message.Title!.Trim());
             }
 
+            return;
+        }
+
+        if (message.Type.Equals("undo-layout", StringComparison.OrdinalIgnoreCase))
+        {
+            UndoLayoutRequested?.Invoke();
             return;
         }
 
@@ -1197,20 +1300,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private static int CalculateWheelVolumePercent(int currentVolumePercent, double deltaY, bool ctrlKey)
     {
-        var direction = Math.Sign(deltaY);
-        if (direction == 0)
-        {
-            return Math.Clamp(currentVolumePercent, MinVolumePercent, MaxVolumePercent);
-        }
-
-        var stepPercent = ctrlKey ? FineVolumeStepPercent : VolumeStepPercent;
-        var nextVolumePercent = currentVolumePercent + (direction < 0 ? stepPercent : -stepPercent);
-        return Math.Clamp(nextVolumePercent, MinVolumePercent, MaxVolumePercent);
+        return new VolumePolicy(currentVolumePercent).Wheel(deltaY, ctrlKey);
     }
 
     private void SetVolumePercent(int volumePercent)
     {
-        var clamped = Math.Clamp(volumePercent, MinVolumePercent, MaxVolumePercent);
+        var clamped = new VolumePolicy(volumePercent).Setting;
         if (_volumePercent == clamped)
         {
             ShowVolumeIndicator(_volumePercent);
@@ -1416,7 +1511,14 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
         try
         {
-            await Browser.CoreWebView2.ExecuteScriptAsync(CreateSetVolumeScript(_volumePercent));
+            var browser = Browser.CoreWebView2;
+            var revision = ++_outputRevision;
+            var output = EffectiveVolume;
+            if (_navigating || output == 0) browser.IsMuted = true;
+            if (_navigating) return;
+            var applied = await browser.ExecuteScriptAsync(CreateSetVolumeScript(output));
+            if (revision == _outputRevision && applied == "true")
+                browser.IsMuted = output == 0;
         }
         catch
         {
@@ -1567,7 +1669,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     {
         return NormalizeQualityKey(qualityKey) switch
         {
-            "master" => "auto",
+            "master" => "자동",
             "q1440" => "1440p",
             "original" => "1080p",
             "hd4k" => "720p",
@@ -1877,6 +1979,10 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     });
   }, true);
 
+  document.addEventListener("pointerdown", event => {
+    if (event.button === 0) window.chrome?.webview?.postMessage({ type: "slot-select" });
+  }, true);
+
   document.addEventListener("wheel", event => {
     if (event.deltaY === 0) {
       return;
@@ -1934,7 +2040,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
       return;
     }
 
-    reportKey(event.keyCode, true);
+    if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyZ") {
+      if (!event.repeat) window.chrome?.webview?.postMessage({ type: "undo-layout" });
+      return;
+    }
+
+    if (!event.repeat) reportKey(event.keyCode, true);
   }, true);
   document.addEventListener("keyup", event => reportKey(event.keyCode, false), true);
   window.addEventListener("blur", () => {
@@ -2664,12 +2775,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private static string CreateSetVolumeScript(int volumePercent)
     {
-        var clamped = Math.Clamp(volumePercent, MinVolumePercent, MaxVolumePercent);
+        var clamped = new VolumePolicy(volumePercent).Setting;
         var template = """
 (() => {
   if (typeof window.__streamOrchestraSetVolumePercent === "function") {
     window.__streamOrchestraSetVolumePercent({0});
-    return;
+    return true;
   }
 
   const volume = {0} / 100;
@@ -2679,160 +2790,61 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
       mediaElement.volume = volume;
     } catch {}
   }
+  return true;
 })();
 """;
 
         return template.Replace("{0}", clamped.ToString());
     }
 
-    private async Task RefreshQualityObserverScriptAsync()
-    {
-        if (Browser.CoreWebView2 is null)
-        {
-            return;
-        }
-
-        if (_qualityObserverScriptId is not null)
-        {
-            Browser.CoreWebView2.RemoveScriptToExecuteOnDocumentCreated(_qualityObserverScriptId);
-        }
-
-        _qualityObserverScriptId = await Browser.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-            CreateQualityObserverScript(_preferredQualityKey));
-    }
-
-    private async Task<StreamQualityApplyResult> ClickCurrentPlayerQualityAsync(string qualityKey)
-    {
-        var json = await Browser.CoreWebView2.ExecuteScriptAsync(CreateClickCurrentPlayerQualityScript(qualityKey));
-        return JsonSerializer.Deserialize<StreamQualityApplyResult>(json, new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true
-        }) ?? new StreamQualityApplyResult(false, "SOOP player returned no quality result.");
-    }
-
-    private static string CreateQualityObserverScript(string qualityKey)
-    {
-        var qualityJson = JsonSerializer.Serialize(NormalizeQualityKey(qualityKey));
-
-        return $$"""
+    internal static string QualityScript(string label, bool click, bool fallback = false) => $$"""
 (() => {
-  window.__streamOrchestraPreferredQuality = {{qualityJson}};
-  window.__streamOrchestraQualityApplied = false;
-  window.__streamOrchestraClickQuality = clickQuality;
+  const requested = {{JsonSerializer.Serialize(label)}};
+  let target = requested;
+  const click = {{(click ? "true" : "false")}};
+  const videos = Array.from(document.querySelectorAll("video:not(#pipMedia)"));
+  const video = videos.find(v => v.id === "livePlayer" && v.readyState >= 2)
+    ?? videos.find(v => !v.paused && v.readyState >= 2 && v.videoHeight > 0)
+    ?? videos.find(v => v.id === "livePlayer") ?? videos[0];
+  const size = video?.videoHeight ? " · " + video.videoWidth + "×" + video.videoHeight : "";
+  const report = (State, reason) => ({State, Message: (requested === target ? "" : requested + " 미지원 → ") + target + " · " + reason + size});
+  if (document.querySelector(".ad-showing, .ad_playing, [data-ad-playing=true]") ||
+      Array.from(document.querySelectorAll(".ad_area, .video_ad")).some(el => el.getClientRects().length))
+    return report("Deferred", "광고 중 보류");
+  if (!video || video.readyState < 2)
+    return report("Deferred", "초기 버퍼링 보류");
 
-  if (window.__streamOrchestraQualityObserverInstalled) {
-    window.__streamOrchestraApplyQuality?.();
-    return;
+  const buttons = Array.from(document.querySelectorAll(".quality_box ul button"))
+    .filter(b => !b.disabled && b.closest("li")?.style.display !== "none");
+  const text = b => (b.querySelector("span") || b).textContent.trim();
+  const active = b => b.matches(".on, .active, [aria-checked=true], [aria-selected=true], [aria-pressed=true]") ||
+                      b.closest("li")?.matches(".on, .active, [aria-checked=true]");
+  if ({{(fallback ? "true" : "false")}} && !buttons.some(b => text(b) === requested)) {
+    const available = buttons.map(text).filter(s => /^\d+p$/.test(s))
+      .sort((a,b) => parseInt(b) - parseInt(a));
+    target = available.find(s => parseInt(s) <= parseInt(requested)) ?? available.at(-1) ?? requested;
   }
-
-  window.__streamOrchestraQualityObserverInstalled = true;
-  window.__streamOrchestraApplyQuality = () => {
-    if (window.__streamOrchestraQualityApplied) {
-      return;
-    }
-
-    const result = window.__streamOrchestraClickQuality?.(window.__streamOrchestraPreferredQuality);
-    if (result?.isSuccess) {
-      window.__streamOrchestraQualityApplied = true;
-    }
-  };
-
-  const observer = new MutationObserver(() => window.__streamOrchestraApplyQuality());
-  if (document.body) {
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
-  } else {
-    window.addEventListener("DOMContentLoaded", () => {
-      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
-      window.__streamOrchestraApplyQuality();
-    });
+  const matching = buttons.filter(b => text(b) === target);
+  const button = matching.find(b => b.getClientRects().length) || matching[0];
+  if (!document.querySelector(".quality_box")) return report("Unconfirmed", "적용 미확인 · 화질 메뉴 없음");
+  if (!button) return report("Unsupported", "미지원 · 메뉴에 없음");
+  if (active(button)) {
+    if (target !== "자동" && video.videoHeight && video.videoWidth &&
+        Math.abs(Math.min(video.videoWidth, video.videoHeight) - parseInt(target, 10)) > 16)
+      return report("Unconfirmed", "선택됨 · 영상 크기 불일치");
+    return report(click ? "AlreadyApplied" : "Confirmed", click ? "이미 적용됨" : "선택 확인 완료");
   }
-
-  window.__streamOrchestraApplyQuality();
-{{CreateQualityClickFunctionScript()}}
+  if (click) {
+    button.click();
+    return report("Sending", "명령 전송 · 확인 중");
+  }
+  const selected = buttons.find(active);
+  if (selected && /자동|auto/i.test(text(selected))) return report("Deferred", "자동 화질 보류");
+  return report("Unconfirmed", "적용 미확인 · " + (selected ? text(selected) + " 유지" : "선택 표시 없음"));
 })();
 """;
-    }
 
-    private static string CreateClickCurrentPlayerQualityScript(string qualityKey)
-    {
-        var qualityJson = JsonSerializer.Serialize(NormalizeQualityKey(qualityKey));
-
-        return $$"""
-(() => {
-  const targetQuality = {{qualityJson}};
-  window.__streamOrchestraPreferredQuality = targetQuality;
-  window.__streamOrchestraQualityApplied = false;
-  window.__streamOrchestraClickQuality = clickQuality;
-
-  return clickQuality(targetQuality);
-{{CreateQualityClickFunctionScript()}}
-})();
-""";
-    }
-
-    private static string CreateQualityClickFunctionScript()
-    {
-        return """
-  function clickQuality(qualityKey) {
-  const fixedTargets = {
-    master: ["자동"],
-    q1440: ["1440p"],
-    original: ["1080p"],
-    hd4k: ["720p"],
-    hd: ["540p"],
-    sd: ["360p"]
-  };
-
-  const qualityBoxes = Array.from(document.querySelectorAll(".quality_box"));
-  if (qualityBoxes.length === 0) {
-    return { isSuccess: false, message: "SOOP quality box was not found." };
-  }
-
-  for (const qualityBox of qualityBoxes) {
-    const button = findQualityButton(qualityBox, qualityKey);
-    if (!button) {
-      continue;
-    }
-
-    if (!button.classList.contains("on")) {
-      button.click();
-    }
-
-    return { isSuccess: true, message: "SOOP quality set to " + getQualityText(button) + "." };
-  }
-
-  return { isSuccess: false, message: "Requested SOOP quality was not available." };
-
-  function findQualityButton(qualityBox, qualityKey) {
-    const availableButtons = Array.from(qualityBox.querySelectorAll("ul button"))
-      .filter(isAvailable);
-    if (availableButtons.length === 0) {
-      return null;
-    }
-
-    const targets = fixedTargets[qualityKey] || [];
-    return targets.map(text => findButtonByText(availableButtons, text)).find(Boolean) || null;
-  }
-
-  function findButtonByText(buttons, text) {
-    return buttons.find(button => getQualityText(button) === text) || null;
-  }
-
-  function isAvailable(button) {
-    const li = button.closest("li");
-    return Boolean(button) &&
-      (!li || li.style.display !== "none") &&
-      button.offsetParent !== null;
-  }
-
-  function getQualityText(button) {
-    return button?.querySelector("span")?.textContent?.trim() ||
-      button?.textContent?.trim() ||
-      "";
-  }
-  }
-""";
-    }
+    internal void RestoreDisplayName(string name) => UpdateCurrentLocation(CurrentUrl, name);
 
     private void UpdateCurrentLocation(string url, string streamName)
     {
@@ -2845,6 +2857,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             return;
         }
 
+        if (CurrentUrl != url) Quality.Reset();
         CurrentUrl = url;
         CurrentStreamName = normalizedName;
         PlaybackStateChanged?.Invoke(this);

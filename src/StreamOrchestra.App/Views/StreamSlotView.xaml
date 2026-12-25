@@ -43,6 +43,17 @@
                     </StackPanel>
                 </Border>
             </Grid>
+            <Border x:Name="RestoreFailure" Visibility="Collapsed" Background="#101720">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="RestoreFailureText" Foreground="#FAFAFA" TextAlignment="Center"
+                               TextTrimming="CharacterEllipsis" Margin="8"/>
+                    <TextBlock HorizontalAlignment="Center" Padding="6">
+                        <Hyperlink Foreground="#9FD5FF" Click="RetryRestore_Click">다시 시도</Hyperlink>
+                        <Run Text="    "/>
+                        <Hyperlink Foreground="#E0E6EE" Click="ClearRestore_Click">비우기</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
             <primitives:Popup x:Name="VolumeIndicatorPopup"
                               PlacementTarget="{Binding ElementName=SlotBorder}"
                               Placement="Center"

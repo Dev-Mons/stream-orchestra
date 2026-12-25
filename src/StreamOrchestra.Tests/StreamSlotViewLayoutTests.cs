@@ -19,6 +19,15 @@ public sealed class StreamSlotViewLayoutTests
     }
 
     [Fact]
+    public void RestoreFailureOffersRetryAndExplicitClearOnlyWhenShown()
+    {
+        var panel = FindElementByName(LoadStreamSlotViewDocument(), "RestoreFailure");
+        Assert.Equal("Collapsed", GetAttribute(panel, "Visibility"));
+        var actions = panel.Descendants().Where(x => x.Name.LocalName == "Hyperlink");
+        Assert.Equal(["RetryRestore_Click", "ClearRestore_Click"], actions.Select(x => GetAttribute(x, "Click")));
+    }
+
+    [Fact]
     public void StreamSlotView_RemovesSlotChromeControls()
     {
         var document = LoadStreamSlotViewDocument();

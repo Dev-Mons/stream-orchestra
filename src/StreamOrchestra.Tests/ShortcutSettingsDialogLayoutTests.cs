@@ -16,6 +16,7 @@ public sealed class ShortcutSettingsDialogLayoutTests
             ["SwitchKeyButton"] = "Switch",
             ["SidebarKeyButton"] = "ToggleExplorer",
             ["MuteAllKeyButton"] = "MuteAll",
+            ["FocusViewKeyButton"] = "FocusView",
             ["SyncModeKeyButton"] = "SyncMode"
         };
 

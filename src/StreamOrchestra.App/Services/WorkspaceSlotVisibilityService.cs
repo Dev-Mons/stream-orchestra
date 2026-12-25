@@ -34,6 +34,7 @@ public sealed class WorkspaceSlotVisibilityService
             SlotId = slot.SlotId,
             StreamName = "Empty",
             StreamUrl = "about:blank",
+            Channel = slot.Channel?.Normalize() ?? new(),
             Muted = slot.Muted,
             VolumePercent = slot.VolumePercent,
             ProfileGroupId = slot.ProfileGroupId

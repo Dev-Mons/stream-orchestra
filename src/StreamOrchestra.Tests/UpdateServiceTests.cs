@@ -312,6 +312,21 @@ public sealed class UpdateServiceTests
         Assert.Equal("0.5.0", service.CurrentState.SkippedVersion);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RestartWaitsForRecordingDecisionAfterDownload(bool accept)
+    {
+        var events = new List<string>();
+        var service = new UpdateService(new FakeUpdateChecker(events), new AutoUpdateState());
+        var decision = new TaskCompletionSource<bool>();
+        var applying = service.DownloadAndApplyGuardedAsync(() => decision.Task, CancellationToken.None);
+        Assert.Equal(["download"], events);
+        decision.SetResult(accept);
+        Assert.Equal(accept, await applying);
+        Assert.Equal(accept, events.Contains("restart"));
+    }
+
     private sealed class FakeUpdateChecker : IUpdateChecker
     {
         private readonly List<string>? _events;

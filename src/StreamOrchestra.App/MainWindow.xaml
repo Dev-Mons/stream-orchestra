@@ -9,7 +9,7 @@
         Height="1000"
         Width="1600"
         MinHeight="720"
-        MinWidth="1100"
+        MinWidth="920"
         Background="#0B0F14">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="34"
@@ -20,18 +20,11 @@
     </WindowChrome.WindowChrome>
     <Window.Resources>
         <!-- 최상단 사이드탭 토글: 어두운 툴바 톤에 맞춘 사각 아이콘 버튼 -->
-        <Style x:Key="SidebarToggleButton" TargetType="Button">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Style x:Key="ToolbarButton" TargetType="Button">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
+                        <Border x:Name="Bd" Padding="{TemplateBinding Padding}"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
@@ -48,10 +41,25 @@
                                 <Setter TargetName="Bd" Property="Background" Value="#2D3C4D" />
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#4A5A6E" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#1B2532" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#293747" />
+                                <Setter TargetName="Bd" Property="TextElement.Foreground" Value="#8291A5" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style x:Key="SidebarToggleButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
         </Style>
 
         <!-- 커스텀 타이틀바의 창 제어 버튼(최소화/최대화/닫기) 공통 스타일.
@@ -158,6 +166,9 @@
 
                 <Grid Height="34">
                     <DockPanel x:Name="NormalToolbarPanel">
+                        <DockPanel.Resources>
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}" />
+                        </DockPanel.Resources>
                         <Button x:Name="ToggleExplorerButton"
                                 DockPanel.Dock="Left"
                                 Margin="6,0,6,0"
@@ -175,10 +186,10 @@
 
                         <Button x:Name="LayoutPickerButton"
                                 DockPanel.Dock="Left"
-                                MinWidth="132"
+                                Width="116"
                                 Height="28"
-                                Margin="0,0,8,0"
-                                Padding="10,3"
+                                Margin="0,0,4,0"
+                                Padding="6,3"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Background="#223044"
@@ -190,10 +201,20 @@
                                 AutomationProperties.Name="전체 레이아웃 선택"
                                 Click="LayoutPickerButton_Click" />
 
-                        <Button x:Name="MuteAllButton"
+                        <Button x:Name="FocusViewButton" DockPanel.Dock="Left" Height="28"
+                                Padding="8,2" Margin="0,0,6,0" Content="집중 보기" Focusable="False"
+                                Background="#223044" Foreground="#F3F6FA" BorderBrush="#2D3642"
+                                WindowChrome.IsHitTestVisibleInChrome="True" Click="FocusView_Click" />
+                        <Button x:Name="UndoLayoutButton" DockPanel.Dock="Left" Height="28"
+                                Padding="8,2" Margin="0,0,6,0" Content="실행 취소" Visibility="Collapsed"
+                                Background="#18463F" Foreground="#F3F6FA" BorderBrush="#327968"
+                                ToolTip="실행 취소 (Ctrl+Z) · 과거 시점이 아니라 현재 생방송으로 돌아갑니다."
+                                WindowChrome.IsHitTestVisibleInChrome="True" Click="UndoLayout_Click" />
+
+                        <Button x:Name="MuteAllButton" MaxWidth="122"
                                 DockPanel.Dock="Right"
-                                Margin="8,0,8,0"
-                                Padding="12,3"
+                                Margin="4,0"
+                                Padding="6,3"
                                 Height="28"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
@@ -201,14 +222,13 @@
                                 BorderBrush="#2D3642"
                                 BorderThickness="1"
                                 Foreground="#F3F6FA"
-                                Content="볼륨"
-                                ToolTip="모든 화면의 볼륨을 0%로 변경"
+                                Content="전체 음소거"
                                 Click="MuteAllButton_Click" />
 
                         <Button x:Name="SyncButton"
                                 DockPanel.Dock="Right"
-                                Margin="0,0,8,0"
-                                Padding="10,3"
+                                Margin="0,0,4,0"
+                                Padding="6,3"
                                 Height="28"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
@@ -247,10 +267,10 @@
                                    Stretch="Uniform" />
                         </Button>
 
-                        <Button x:Name="RecordingButton"
+                        <Button x:Name="RecordingButton" MaxWidth="96"
                                 DockPanel.Dock="Right"
-                                Margin="0,0,8,0"
-                                Padding="12,3"
+                                Margin="0,0,4,0"
+                                Padding="6,3"
                                 Height="28"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
@@ -263,18 +283,13 @@
                                 ToolTip="SOOP 방송 주소로 녹화"
                                 Click="RecordingButton_Click" />
 
-                        <TextBlock x:Name="DiagnosticsTextBlock"
-                                   DockPanel.Dock="Right"
-                                   Margin="0,0,8,0"
-                                   Foreground="#B9C2CC"
-                                   VerticalAlignment="Center"
-                                   TextAlignment="Right" />
-
-                        <Menu Background="Transparent"
+                        <Menu DockPanel.Dock="Left" Background="Transparent"
                               Foreground="#F3F6FA"
                               VerticalAlignment="Center"
                               WindowChrome.IsHitTestVisibleInChrome="True">
+                            <MenuItem Header="믹서" Click="OpenMixer_Click" ToolTip="채널별 소리 · 화질 정책 및 고정" />
                             <MenuItem Header="설정">
+                                <MenuItem Header="모두 0%로 설정 (복원 없음)" Foreground="#111827" Click="ZeroVolumes_Click" />
                                 <MenuItem x:Name="LayoutMenuItem"
                                           Header="레이아웃"
                                           Foreground="#111827"
@@ -341,6 +356,7 @@
                                               Click="QualityMenuItem_Click" />
                                 </MenuItem>
                             </MenuItem>
+                            <MenuItem x:Name="QualityResultsMenu" Header="화질 결과" Visibility="Collapsed" />
                         </Menu>
 
                         <ComboBox x:Name="AudibleQualityComboBox"
@@ -362,11 +378,18 @@
                             <ComboBoxItem Content="360p"
                                           Tag="sd" />
                         </ComboBox>
+                        <TextBlock x:Name="DiagnosticsTextBlock"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,0,8,0"
+                                   Foreground="#B9C2CC"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Right" />
+
                     </DockPanel>
                     <StackPanel x:Name="SyncToolbarPanel" Orientation="Horizontal" Visibility="Collapsed"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0">
                         <StackPanel.Resources>
-                            <Style TargetType="Button">
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
                                 <Setter Property="Height" Value="26" />
                                 <Setter Property="Padding" Value="10,2" />
                                 <Setter Property="Margin" Value="0,0,8,0" />
@@ -383,7 +406,7 @@
                                 WindowChrome.IsHitTestVisibleInChrome="True" />
                         <CheckBox x:Name="SyncAudioAlignmentCheckBox" IsChecked="True" Content="소리 정밀 보정"
                                   VerticalAlignment="Center" Margin="4,0,12,0" Foreground="#C7D0DA"
-                                  ToolTip="공통 소리가 있는 방송끼리 수십 ms 단위로 맞춥니다."
+                                  ToolTip="공통 소리가 확인되면 서버 시각에 소리 보정을 더합니다."
                                   WindowChrome.IsHitTestVisibleInChrome="True" Click="SyncAudioAlignmentCheckBox_Click" />
                         <Button x:Name="SyncDelaySettingsButton" Click="SyncDelaySettingsButton_Click"
                                 MouseLeave="SyncDelaySettingsButton_MouseLeave"
@@ -464,7 +487,7 @@
                        TextWrapping="Wrap" />
         </Border>
 
-        <!-- 앱 정중앙에 잠깐 떴다 사라지는 전역 볼륨 표시(전체 볼륨 0% 피드백).
+        <!-- 앱 정중앙에 잠깐 떴다 사라지는 전역 볼륨 표시(음소거 피드백).
              WebView2(영상) HWND는 WPF 레이어보다 항상 위에 합성되므로, 일반 Border 대신
              자체 HWND로 영상 위에 뜨는 Popup을 사용한다(슬롯 볼륨 오버레이와 동일 방식). -->
         <Popup x:Name="CenterVolumePopup"

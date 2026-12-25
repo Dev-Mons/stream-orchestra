@@ -16,14 +16,14 @@ public static class LayoutGridRenderer
         LayoutPreset layout,
         IReadOnlyDictionary<int, StreamSlotView> slotsById)
     {
-        var canvas = new Canvas
+        var canvas = new LayoutCanvas
         {
             Background = new SolidColorBrush(Color.FromRgb(5, 7, 10)),
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
-        var placements = new List<(FrameworkElement Child, LayoutSlotBounds Bounds)>();
+        var placements = canvas.Placements;
 
         foreach (var slot in layout.Slots.OrderBy(slot => slot.SlotId))
         {
@@ -35,9 +35,54 @@ public static class LayoutGridRenderer
             placements.Add((child, LayoutSlotBoundsCalculator.GetBounds(layout, slot)));
         }
 
-        canvas.SizeChanged += (_, _) => ArrangeChildren(canvas, placements);
-        canvas.Loaded += (_, _) => ArrangeChildren(canvas, placements);
+        canvas.SizeChanged += (_, _) => canvas.Reflow();
+        canvas.Loaded += (_, _) => canvas.Reflow();
         return canvas;
+    }
+
+    public static void SetFocus(FrameworkElement surface, int? slotId)
+    {
+        if (surface is LayoutCanvas canvas)
+        {
+            canvas.FocusedSlot = slotId;
+            canvas.Reflow();
+        }
+    }
+
+    private sealed class LayoutCanvas : Canvas
+    {
+        public List<(FrameworkElement Child, LayoutSlotBounds Bounds)> Placements { get; } = [];
+        public int? FocusedSlot { get; set; }
+
+        public void Reflow()
+        {
+            var count = Placements.Count - 1;
+            if (count < 1 || !Placements.Any(p => p.Child is StreamSlotView s && s.SlotId == FocusedSlot))
+            {
+                ArrangeChildren(this, Placements);
+                return;
+            }
+
+            var columns = (count + 4) / 5;
+            var rows = (count + columns - 1) / columns;
+            var main = columns == 1 ? .76 : .64;
+            var index = 0;
+            var focused = new List<(FrameworkElement, LayoutSlotBounds)>();
+            foreach (var (child, _) in Placements)
+            {
+                if (child is StreamSlotView slot && slot.SlotId == FocusedSlot)
+                {
+                    focused.Add((child, new LayoutSlotBounds(0, 0, main, 1)));
+                    continue;
+                }
+
+                var width = (1 - main) / columns;
+                focused.Add((child, new LayoutSlotBounds(main + index % columns * width,
+                    (index / columns) / (double)rows, width, 1d / rows)));
+                index++;
+            }
+            ArrangeChildren(this, focused);
+        }
     }
 
     private static StreamSlotView PrepareSlotView(StreamSlotView slotView)

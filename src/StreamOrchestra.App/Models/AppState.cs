@@ -2,6 +2,8 @@ namespace StreamOrchestra.App.Models;
 
 public sealed class AppState
 {
+    public PlaybackSettings Playback { get; init; } = new();
+
     public string? LastWorkspaceId { get; init; }
 
     public AppWindowState Window { get; init; } = new();

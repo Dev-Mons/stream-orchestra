@@ -2,13 +2,16 @@ using StreamOrchestra.App.Models;
 
 namespace StreamOrchestra.App.Services;
 
-/// <summary>
-/// 카드형 레이아웃 선택을 위한 템플릿 후보 계산기.
-/// 동적 레이아웃 계산을 대체하며, 후보는 오직 정적 템플릿 목록에서만 선택된다.
-/// 규칙: candidates = templates.Where(t => t.SlotCount == currentVisibleSlotCount + 1)
-/// </summary>
 public sealed class LayoutTemplateCandidateService
 {
+    public IReadOnlyList<LayoutPreset> GetTemplatesForSlotCountOrTemporary(
+        IReadOnlyList<LayoutPreset> templates, int count)
+    {
+        if (count is < 1 or > 16) return [];
+        var matches = GetTemplatesForSlotCount(templates, count).Where(t => t.Slots.Count == count).ToArray();
+        return matches.Length > 0 ? matches : [RuntimeLayout.Grid(count)];
+    }
+
     /// <summary>직접 전환용 후보: 슬롯 수와 이름 순으로 정렬된 모든 템플릿.</summary>
     public IReadOnlyList<LayoutPreset> GetAllTemplates(IReadOnlyList<LayoutPreset> templates)
     {

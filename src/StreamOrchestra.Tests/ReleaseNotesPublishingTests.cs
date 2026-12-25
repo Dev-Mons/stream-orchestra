@@ -40,12 +40,13 @@ public sealed class ReleaseNotesPublishingTests
     {
         var script = File.ReadAllText(GetReleaseScriptPath());
         var uploadIndex = script.IndexOf("vpk upload github", StringComparison.Ordinal);
-        var bodyIndex = script.IndexOf("Set-GitHubReleaseBody -RepositoryUrl $RepositoryUrl -Tag \"v$Version\" -Body $releaseNotes -Token $token", StringComparison.Ordinal);
+        var bodyIndex = script.IndexOf("Set-GitHubReleaseBody -Tag \"v$Version\" -Body $releaseNotes", StringComparison.Ordinal);
 
         Assert.True(uploadIndex >= 0);
         Assert.True(bodyIndex > uploadIndex);
         Assert.Contains("function Set-GitHubReleaseBody", script);
-        Assert.Contains("https://api.github.com/repos/$repoPath/releases/tags/$Tag", script);
+        Assert.Contains("https://api.github.com/repos/$repoPath/releases", script);
+        Assert.Contains("$releasesUrl/tags/$Tag", script);
         Assert.Contains("Invoke-RestMethod -Method Patch", script);
         Assert.Contains("@{ body = $Body } | ConvertTo-Json", script);
         // 본문 갱신이 실패해도 이미 게시된 릴리스를 실패로 만들지 않는다.

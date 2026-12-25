@@ -17,8 +17,14 @@ namespace StreamOrchestra.App.Views;
 public partial class RecordingWindow : Window
 {
     private const int MaxConcurrentRecordings = 5;
-    private readonly RecordingToolService _toolService = new();
-    private readonly RecordingCatalogStorageService _catalogStorage = new();
+    private readonly RecordingToolService _toolService;
+    private readonly RecordingCatalogStorageService _catalogStorage;
+    private readonly Func<int, bool>? _confirmExit;
+    private readonly RecordingHistoryService _history;
+    private readonly CancellationTokenSource _historyLifetime = new();
+    private readonly RecordingMonitor _monitor = new();
+    private bool _lowSpace;
+    internal event Action<RecordingSummary, bool>? SummaryChanged;
     private readonly SoopStreamMetadataService _metadataService = new();
     private readonly ObservableCollection<RecordingSessionViewModel> _recordings = [];
     private readonly Dictionary<RecordingSessionViewModel, Task<RecordingResult>> _recordingTasks = [];
@@ -29,14 +35,34 @@ public partial class RecordingWindow : Window
     private bool _isInstalling;
     private bool _isLoadingMetadata;
     private bool _allowClose;
-    private bool _closingAfterStop;
+    private readonly RecordingExitGuard _exit = new();
+    internal bool ExitPending => _exit.Busy || _allowClose;
+    internal bool HasActiveRecordings => _recordingTasks.Count != 0;
     private int _diskRefreshTick;
 
-    public RecordingWindow(string? suggestedUrl = null)
+    public RecordingWindow(string? suggestedUrl = null) : this(suggestedUrl, new(), GetDefaultOutputFolder(), null, new()) { }
+
+    internal RecordingWindow(string? suggestedUrl, RecordingCatalogStorageService storage,
+        string outputFolder, Func<int, bool>? confirmExit, RecordingToolService tools)
     {
+        _toolService = tools;
+        _catalogStorage = storage;
+        _confirmExit = confirmExit;
         InitializeComponent();
+        _history = new(storage.DataFolder);
+        _history.SaveFailed += message =>
+        {
+            HistoryWarning.Text = "이력 저장 실패 · " + message;
+            HistoryWarning.Visibility = Visibility.Visible;
+        };
+        _history.SaveSucceeded += () => HistoryWarning.Visibility = Visibility.Collapsed;
+        HistoryList.ItemsSource = _history.Items;
+        ((System.Collections.Specialized.INotifyCollectionChanged)_history.Items).CollectionChanged +=
+            (_, _) => RefreshHistoryCount();
+        _history.DetectInterruptions();
+        RefreshHistoryCount();
         _suggestedUrl = suggestedUrl;
-        _outputFolder = GetDefaultOutputFolder();
+        _outputFolder = outputFolder;
         RecordingListBox.ItemsSource = _recordings;
         _recordingsView = CollectionViewSource.GetDefaultView(_recordings);
         _recordingsView.Filter = FilterRecording;
@@ -82,6 +108,7 @@ public partial class RecordingWindow : Window
 
     private async Task ShowAddRecordingDialogAsync(string? suggestedUrl = null)
     {
+        if (ExitPending) return;
         var dialog = new AddRecordingDialog(suggestedUrl) { Owner = this };
         if (dialog.ShowDialog() != true)
         {
@@ -125,6 +152,7 @@ public partial class RecordingWindow : Window
             dialog.Username,
             dialog.Password);
         var metadata = await TryResolveMetadataAsync(request);
+        if (ExitPending) return;
         var recording = new RecordingSessionViewModel(
             Guid.NewGuid().ToString("N"),
             request,
@@ -142,6 +170,7 @@ public partial class RecordingWindow : Window
 
     private async void RecordingPrimaryActionButton_Click(object sender, RoutedEventArgs e)
     {
+        if (ExitPending) return;
         if ((sender as FrameworkElement)?.DataContext is not RecordingSessionViewModel recording)
         {
             return;
@@ -176,7 +205,7 @@ public partial class RecordingWindow : Window
         string? username = null,
         string? password = null)
     {
-        if (recording.IsActive)
+        if (ExitPending || recording.IsActive)
         {
             return;
         }
@@ -205,7 +234,6 @@ public partial class RecordingWindow : Window
             return;
         }
 
-        Directory.CreateDirectory(_outputFolder);
         if (string.IsNullOrWhiteSpace(recording.ThumbnailSource))
         {
             var metadataRequest = recording.Request with { Username = username, Password = password };
@@ -217,12 +245,25 @@ public partial class RecordingWindow : Window
             }
         }
 
+        if (ExitPending || recording.IsActive || !_recordings.Contains(recording) ||
+            _recordingTasks.Count >= MaxConcurrentRecordings) return;
+        recording.History = _history;
         var task = recording.StartAsync(
             executablePath,
             ffmpegExecutablePath,
             _outputFolder,
             username,
             password);
+        Track(recording, task);
+    }
+
+    internal void Track(RecordingSessionViewModel recording, Task<RecordingResult> task)
+    {
+        if (!_recordings.Contains(recording))
+        {
+            recording.PropertyChanged += Recording_PropertyChanged;
+            _recordings.Add(recording);
+        }
         _recordingTasks[recording] = task;
         RefreshChrome();
         _ = ObserveRecordingCompletionAsync(recording, task);
@@ -496,17 +537,29 @@ public partial class RecordingWindow : Window
         EmptyQueuePanel.Visibility = _recordings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshSelectedState();
 
-        if (_isInstalling || _isLoadingMetadata)
-        {
-            return;
-        }
+        var summary = RecordingSummary.Count(_recordings.Select(r => r.State));
+        SummaryChanged?.Invoke(summary, _lowSpace);
+        var problems = summary.Problems > 0;
+        ProblemsButton.Visibility = problems ? Visibility.Visible : Visibility.Collapsed;
+        CapacityHint.Visibility = problems ? Visibility.Collapsed : Visibility.Visible;
+        StatusLight.Fill = problems || _lowSpace ? System.Windows.Media.Brushes.Orange :
+            (System.Windows.Media.Brush)FindResource("SuccessBrush");
+        if ((_isInstalling || _isLoadingMetadata) && !problems && !_lowSpace) return;
+        SystemStatusTextBlock.Text = summary.Text +
+            (_lowSpace ? " · 공간 부족" : summary.Active == 0 && !problems && !_toolService.AreRequiredToolsAvailable()
+                ? " · 도구 설치 필요" : "");
+    }
 
-        var activeCount = _recordings.Count(recording => recording.IsActive);
-        SystemStatusTextBlock.Text = activeCount > 0
-            ? $"모든 시스템 정상 · {activeCount}개 녹화 중"
-            : _toolService.AreRequiredToolsAvailable()
-                ? "모든 시스템 정상 · 녹화 도구 준비됨"
-                : "녹화 도구 설치가 필요합니다";
+    private void ProblemsButton_Click(object sender, RoutedEventArgs e)
+    {
+        ShowHistory(false);
+        RecordingSearchTextBox.Clear();
+        var failed = _recordings.Where(r => r.State == RecordingSessionState.Failed).ToList();
+        if (failed.Count == 0) return;
+        var index = failed.FindIndex(r => r == RecordingListBox.SelectedItem);
+        var next = failed[(index + 1) % failed.Count];
+        RecordingListBox.SelectedItem = next;
+        RecordingListBox.ScrollIntoView(next);
     }
 
     private void RefreshSelectedState()
@@ -519,31 +572,90 @@ public partial class RecordingWindow : Window
     private void RefreshDiskSpace()
     {
         StorageStatusTextBlock.Text = _outputFolder;
+        var estimates = _monitor.Sample(DateTimeOffset.UtcNow, _outputFolder,
+            _recordings.Select(r => r.LiveFile).OfType<FileSample>(), ReadSpace);
+        var space = estimates[0].Space;
+        DiskSpaceProgressBar.Value = space is { Total: > 0 } ? 100d * (1 - (double)space.Free / space.Total) : 0;
+        DiskSpaceTextBlock.Text = space == null ? "공간 정보 없음" : $"여유 공간 {FormatBytes(space.Free)}";
+        EstimateText.Text = string.Join(Environment.NewLine, estimates.Select(d => $"{d.Root} 녹화 가능 · {d.Remaining}"));
+        var low = estimates.Where(d => d.WarningLevel > 0).ToArray();
+        _lowSpace = low.Length > 0;
+        var warning = string.Join(Environment.NewLine, low.Select(d =>
+            $"{d.Root} 공간 부족 · {(d.WarningLevel == 2 ? 1 : 5)} GiB 이하"));
+        if (SpaceWarning.Text != warning) SpaceWarning.Text = warning;
+        if (low.Any(d => d.Notify))
+            System.Media.SystemSounds.Exclamation.Play();
+        RefreshChrome();
+    }
+
+    private static DriveSpace? ReadSpace(string root)
+    {
         try
         {
-            var root = Path.GetPathRoot(Path.GetFullPath(_outputFolder));
-            if (string.IsNullOrWhiteSpace(root))
-            {
-                throw new InvalidOperationException();
-            }
-
             var drive = new DriveInfo(root);
-            var used = drive.TotalSize - drive.AvailableFreeSpace;
-            DiskSpaceProgressBar.Value = drive.TotalSize == 0
-                ? 0
-                : used * 100d / drive.TotalSize;
-            DiskSpaceTextBlock.Text = $"여유 공간 {FormatBytes(drive.AvailableFreeSpace)}";
+            return new(drive.AvailableFreeSpace, drive.TotalSize);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            DiskSpaceProgressBar.Value = 0;
-            DiskSpaceTextBlock.Text = "공간 정보 없음";
+            return null;
         }
+    }
+
+    private void RefreshHistoryCount()
+    {
+        var count = _history.Items.Count(item => item.NeedsAttention);
+        HistoryButton.Content = count == 0 ? "녹화 파일 이력" : $"녹화 파일 이력 · 확인 필요 {count}";
+        HistoryButton.Foreground = count == 0 ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Orange;
+        EmptyHistory.Visibility = _history.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HistoryButton_Click(object sender, RoutedEventArgs e) =>
+        ShowHistory(HistoryPanel.Visibility != Visibility.Visible);
+
+    private void ShowHistory(bool show)
+    {
+        HistoryPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        CatalogPanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void HistoryFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: RecordingHistoryEntry item }) return;
+        try
+        {
+            if (Directory.Exists(item.OutputFolder)) OpenFolder(item.OutputFolder);
+            else MessageBox.Show(this, "녹화 당시 저장 폴더를 찾을 수 없습니다.", "폴더 열기");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            MessageBox.Show(this, ex.Message, "폴더 열기");
+        }
+    }
+
+    private async void RecheckHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: RecordingHistoryEntry item } button) return;
+        button.IsEnabled = false;
+        button.Content = "검사 중…";
+        try { await _history.RecheckAsync(item, _toolService.FindFfprobeExecutable, _historyLifetime.Token); }
+        finally
+        {
+            button.Content = "파일 재검사";
+            button.IsEnabled = true;
+        }
+    }
+
+    private void RemoveHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: RecordingHistoryEntry item } &&
+            MessageBox.Show(this, "이력만 삭제할까요? 녹화 파일은 그대로 유지됩니다.", "이력 삭제",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            _history.Remove(item);
     }
 
     private void LoadCatalog()
     {
-        var state = _catalogStorage.Load(GetDefaultOutputFolder());
+        var state = _catalogStorage.Load(_outputFolder);
         _outputFolder = state.OutputFolder;
         foreach (var item in state.Items)
         {
@@ -578,56 +690,55 @@ public partial class RecordingWindow : Window
         Process.Start(startInfo);
     }
 
+    internal async Task<bool> PrepareExitAsync(Window owner)
+    {
+        if (ExitPending) return false;
+        CatalogPanel.IsEnabled = false;
+        // The modal prompt pumps the dispatcher. Jobs can finish and leave the dictionary meanwhile.
+        var jobs = _recordingTasks.Keys.ToArray();
+        var completion = Task.WhenAll(_recordingTasks.Values.ToArray());
+        var accepted = await _exit.PrepareAsync(jobs.Length,
+            _confirmExit ?? (count => MessageBox.Show(owner,
+                $"연결·녹화·정리 중인 작업이 {count}개 있습니다.\n\n예 — 정리 후 종료\n아니요 — 계속 녹화",
+                "녹화 종료 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                == MessageBoxResult.Yes),
+            () =>
+            {
+                foreach (var recording in jobs) recording.RequestStop();
+                return completion;
+            },
+            message => MessageBox.Show(owner, message, "녹화 정리", MessageBoxButton.OK, MessageBoxImage.Warning));
+        if (!accepted) CatalogPanel.IsEnabled = true;
+        return accepted;
+    }
+
+    internal void ReleaseExit()
+    {
+        _exit.Release();
+        CatalogPanel.IsEnabled = true;
+    }
+
     private void RecordingWindow_Closing(object? sender, CancelEventArgs e)
     {
-        if (_allowClose || _recordings.All(recording => !recording.IsActive))
-        {
-            return;
-        }
-
-        e.Cancel = true;
-        if (_closingAfterStop)
-        {
-            return;
-        }
-
-        var answer = MessageBox.Show(
-            this,
-            "진행 중인 녹화를 모두 안전하게 중지하고 창을 닫을까요?",
-            "녹화 중",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        _closingAfterStop = true;
-        _ = StopAllThenCloseAsync();
+        if (e.Cancel) return;
+        var action = SessionPolicy.Closing(_allowClose, ExitPending, HasActiveRecordings);
+        e.Cancel = action != CloseAction.Allow;
+        if (action == CloseAction.Confirm) _ = StopAllThenCloseAsync();
     }
 
     private async Task StopAllThenCloseAsync()
     {
-        foreach (var recording in _recordings.Where(recording => recording.IsActive))
-        {
-            recording.RequestStop();
-        }
-
-        try
-        {
-            await Task.WhenAll(_recordingTasks.Values.ToArray());
-        }
-        catch
-        {
-            // 각 작업의 실패 상태는 해당 세션에 표시하고 창 닫기 흐름은 계속한다.
-        }
-
+        if (!await PrepareExitAsync(this)) return;
+        await System.Windows.Threading.Dispatcher.Yield();
         _allowClose = true;
         Close();
     }
 
     private void RecordingWindow_Closed(object? sender, EventArgs e)
     {
+        _allowClose = true;
+        _historyLifetime.Cancel();
+        _historyLifetime.Dispose();
         _uiTimer.Stop();
         SaveCatalog();
         foreach (var recording in _recordings)

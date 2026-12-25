@@ -26,15 +26,15 @@ public partial class MainWindow : Window
 
     // 사이드탭 토글 버튼 아이콘: 열린 상태에선 닫기(close), 닫힌 상태에선 열기(open) 아이콘을 표시한다.
     private static readonly ImageSource SidebarCloseIcon =
-        new BitmapImage(new Uri("pack://application:,,,/Assets/sidebar-close.png"));
+        new BitmapImage(new Uri("pack://application:,,,/StreamOrchestra.App;component/Assets/sidebar-close.png"));
     private static readonly ImageSource SidebarOpenIcon =
-        new BitmapImage(new Uri("pack://application:,,,/Assets/sidebar-open.png"));
+        new BitmapImage(new Uri("pack://application:,,,/StreamOrchestra.App;component/Assets/sidebar-open.png"));
 
-    private readonly WebViewProfileService _profileService = new();
+    private readonly WebViewProfileService _profileService;
     private readonly WebViewBrowsingDataService _webViewBrowsingDataService = new();
     private readonly BrowserCacheUsageService _browserCacheUsageService = new();
     private readonly WebViewRuntimeDiagnosticsService _diagnosticsService = new();
-    private readonly PresetStorageService _presetStorageService = new();
+    private readonly PresetStorageService _presetStorageService;
     private readonly LayoutPresetService _layoutPresetService;
     private readonly StreamNavigationService _streamNavigationService = new();
     private readonly SlotSelectionService _slotSelectionService = new();
@@ -62,7 +62,12 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _swapModeKeyboardPollTimer;
     private DispatcherTimer? _statusToastTimer;
     private DispatcherTimer? _centerVolumeTimer;
-    private DispatcherTimer? _appStateSaveTimer;
+    private readonly AppStateSaveQueue _saves;
+    private readonly RestoreGroupLocks _restoreGroups = new();
+    private WorkspaceRestoreRun _restore;
+    private bool _closed;
+    private bool _restartPending;
+    private bool _closeAfterCleanup;
     private RecordingWindow? _recordingWindow;
     private WorkspacePreset? _activeWorkspace;
     private StreamSlotView? _selectedSlot;
@@ -80,8 +85,19 @@ public partial class MainWindow : Window
     private LayoutPreset? _selectedLayout;
     private ShortcutSettings _shortcutSettings = new();
 
-    public MainWindow()
+    internal static AppStateSaveQueue CreateSaveQueue(Action save, Action<Exception> report) =>
+        new(save, report, new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) });
+
+    public MainWindow() : this(new WebViewProfileService(), new PresetStorageService()) { }
+
+    internal MainWindow(WebViewProfileService profiles, PresetStorageService storage)
     {
+        _restore = new WorkspaceRestoreRun(1, _restoreGroups);
+        _restore.KeepUnopened([]);
+        _profileService = profiles;
+        _presetStorageService = storage;
+        _saves = CreateSaveQueue(() => _presetStorageService.SaveAppState(CaptureAppState()),
+            ex => StatusTextBlock.Text = $"세션 저장 실패: {ex.Message}");
         _layoutPresetService = new LayoutPresetService(_presetStorageService.DataFolder);
         _workspacePresetNormalizationService = new WorkspacePresetNormalizationService(_streamNavigationService);
         _workspaceRestoreService = new WorkspaceRestoreService(
@@ -97,11 +113,13 @@ public partial class MainWindow : Window
         _updateService = TryCreateUpdateService(_loadedAppState?.AutoUpdate ?? new AutoUpdateState());
 
         CreateExplorerPanel();
+        _playback = _loadedAppState?.Playback ?? new();
         CreateSlots();
+        RefreshListening();
         InitializeSyncFeature();
         ApplyShortcutLabelsToSlots();
         UpdateMuteAllTooltip();
-        LoadLayouts();
+        LoadLayouts(_loadedAppState?.LastSession?.LayoutId);
         LoadWorkspacePresets();
         ApplyViewState(_loadedAppState);
         RefreshQualityMenuChecks();
@@ -113,12 +131,12 @@ public partial class MainWindow : Window
         _updateCheckTimer = CreateUpdateCheckTimer();
 
         Loaded += MainWindow_Loaded;
-        Closing += MainWindow_Closing;
         SourceInitialized += MainWindow_SourceInitialized;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         PreviewKeyUp += MainWindow_PreviewKeyUp;
         SizeChanged += (_, _) =>
         {
+            UpdateQualityHeader();
             QueueRefreshOverlayPlacements();
             QueueAppStateSave();
         };
@@ -129,7 +147,7 @@ public partial class MainWindow : Window
         };
         Deactivated += (_, _) =>
         {
-            ExitSyncMode();
+            if (!_syncDialogOpen) ExitSyncMode();
             SetRemoveModeActive(false);
             SetSwapModeActive(false);
             if (_layoutCardMode == LayoutCardMode.Switch)
@@ -179,6 +197,27 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (pressed && !isRepeat && resolvedKey == Key.Escape && _focusedView && CanToggleFocus)
+        {
+            ToggleFocus();
+            e.Handled = true;
+            return;
+        }
+
+        if (resolvedKey == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && _undo is not null && !_isSyncEditMode)
+        {
+            if (Keyboard.FocusedElement is Microsoft.Web.WebView2.Wpf.WebView2 browser)
+            {
+                // Slots forward Ctrl+Z themselves. Leave native editing enabled in Explorer.
+                if (pressed && !isRepeat && browser == _explorerPanel?.Browser)
+                    _ = TryUndoFromExplorerAsync(browser);
+                return;
+            }
+            if (pressed && !isRepeat) UndoLayout_Click(this, e);
+            e.Handled = true;
+            return;
+        }
+
         // WPF WebView2 forwards CoreWebView2Controller.AcceleratorKeyPressed through PreviewKeyDown.
         // Handling it here also prevents the player from seeking with VK_LEFT / VK_RIGHT.
         if (_isSyncEditMode && resolvedKey is Key.Left or Key.Right && !SyncMinimumSafetySlider.IsKeyboardFocusWithin)
@@ -200,11 +239,16 @@ public partial class MainWindow : Window
         var action = _shortcutSettings.GetAction(virtualKey);
         if (action is null)
         {
+            if (_isSyncEditMode && resolvedKey == Key.F6 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                e.Handled = true;
+                if (pressed && !isRepeat) SyncManage_Click(this, e);
+            }
             return;
         }
 
         // Tab(포커스 이동)·Alt(메뉴 활성화)에 매핑된 단축키는 기본 동작을 막기 위해 이벤트를 소비한다.
-        if (action == ShortcutAction.SyncMode || virtualKey is ShortcutKeyResolver.VkTab or ShortcutKeyResolver.VkMenu)
+        if (action is ShortcutAction.MuteAll or ShortcutAction.SyncMode or ShortcutAction.FocusView || virtualKey is ShortcutKeyResolver.VkTab or ShortcutKeyResolver.VkMenu)
         {
             e.Handled = true;
         }
@@ -254,6 +298,9 @@ public partial class MainWindow : Window
                 }
 
                 break;
+            case ShortcutAction.FocusView:
+                if (pressed && !isRepeat && CanToggleFocus) ToggleFocus();
+                break;
             case ShortcutAction.SyncMode:
                 if (pressed && !isRepeat)
                 {
@@ -265,7 +312,7 @@ public partial class MainWindow : Window
                 // 단발성 동작: 누를 때 한 번만 실행한다(자동 반복은 무시).
                 if (pressed && !isRepeat)
                 {
-                    MuteAllSlots();
+                    ToggleGlobalMute();
                 }
 
                 break;
@@ -281,6 +328,13 @@ public partial class MainWindow : Window
         if (pressed && virtualKey == ShortcutSettings.VkEscape && _isSyncEditMode)
         {
             ExitSyncMode();
+            return;
+        }
+
+        if (Keyboard.FocusedElement is TextBoxBase) return;
+        if (pressed && virtualKey == ShortcutSettings.VkEscape && _focusedView && CanToggleFocus)
+        {
+            ToggleFocus();
             return;
         }
 
@@ -326,7 +380,16 @@ public partial class MainWindow : Window
                 _streamNavigationService);
             slotView.SlotSelected += SelectSlot;
             slotView.PlaybackStateChanged += _ => QueueAppStateSave();
+            slotView.PlaybackStateChanged += _ => _mixer?.Refresh();
+            slotView.RetryRequested += RetryRestore;
+            slotView.LocationReplaced += slot =>
+            {
+                _restore.Forget(slot.SlotId);
+                QueueAppStateSave();
+            };
+            slotView.Quality.Changed += RefreshQualityResults;
             slotView.VolumeChanged += _ => QueueAppStateSave();
+            slotView.VolumeChanged += _ => _mixer?.Refresh();
             slotView.StreamUrlDropRequested += SlotView_StreamUrlDropRequested;
             slotView.SlotSwapRequested += SlotView_SlotSwapRequested;
             slotView.DroppedOutsideApp += SlotView_DroppedOutsideApp;
@@ -334,6 +397,10 @@ public partial class MainWindow : Window
             slotView.SoopPlaybackLimitDetected += SlotView_SoopPlaybackLimitDetected;
             slotView.RecoveryStatusChanged += SlotView_RecoveryStatusChanged;
             slotView.KeyStateChanged += OnSlotKeyStateChanged;
+            slotView.UndoLayoutRequested += () =>
+            {
+                if (Keyboard.FocusedElement is not TextBoxBase) UndoLayout_Click(this, new RoutedEventArgs());
+            };
             slotView.SwapDragCompleted += ReconcileSwapModeWithKeyboardState;
             _slots.Add(slotView);
         }
@@ -341,6 +408,7 @@ public partial class MainWindow : Window
 
     private void LoadLayouts(string? selectedLayoutId = null)
     {
+        SetUndo(null);
         var currentLayoutId = selectedLayoutId ?? _selectedLayout?.Id;
 
         // 빌트인 템플릿은 더 이상 사용하지 않는다. 앱은 사용자 지정 레이아웃만 사용한다.
@@ -371,7 +439,8 @@ public partial class MainWindow : Window
         }
 
         if (!string.IsNullOrWhiteSpace(layoutId) &&
-            _layouts.FirstOrDefault(layout => layout.Id.Equals(layoutId, StringComparison.OrdinalIgnoreCase)) is { } match)
+            RuntimeLayout.ForRestore(_layouts, layoutId).FirstOrDefault(layout =>
+                layout.Id.Equals(layoutId, StringComparison.OrdinalIgnoreCase)) is { } match)
         {
             return match;
         }
@@ -381,25 +450,33 @@ public partial class MainWindow : Window
 
     private void ShowEmptyLayoutState()
     {
+        _focusedView = false;
         _selectedLayout = null;
+        RefreshFocus();
         SlotsGrid.Children.Clear();
         SlotsGrid.RowDefinitions.Clear();
         SlotsGrid.ColumnDefinitions.Clear();
 
-        SlotsGrid.Children.Add(new TextBlock
+        var choices = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center };
+        choices.Children.Add(new TextBlock { Text = "화면 구성을 선택하세요", FontSize = 18,
+            Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(12) });
+        var buttons = new WrapPanel();
+        foreach (var (name, count) in new[] { ("1화면", 1), ("2분할", 2), ("2×2", 4), ("직접 만들기", 0) })
         {
-            Text = "표시할 레이아웃이 없습니다.\n설정 → 레이아웃에서 사용자 지정 레이아웃을 만든 뒤,\n채널을 드래그해 카드에서 선택하세요.",
-            Foreground = new SolidColorBrush(Color.FromRgb(120, 132, 146)),
-            FontSize = 14,
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        });
+            var button = new Button { Content = name, Margin = new Thickness(4), Padding = new Thickness(14, 9, 14, 9),
+                Background = new SolidColorBrush(Color.FromRgb(34, 48, 68)), Foreground = Brushes.White };
+            if (count == 0) button.Click += EditLayoutsButton_Click;
+            else button.Click += (_, _) => StartLayout(count);
+            buttons.Children.Add(button);
+        }
+        choices.Children.Add(buttons);
+        SlotsGrid.Children.Add(choices);
 
         // 보이는 슬롯이 하나도 없으므로 모든 슬롯의 재생을 중지한다.
         StopPlaybackForHiddenSlots([]);
 
-        StatusTextBlock.Text = "사용자 지정 레이아웃이 없습니다. 설정 → 레이아웃에서 레이아웃을 생성하세요.";
+        StatusTextBlock.Text = "빠른 시작에서 원하는 화면 수를 선택하세요.";
         UpdateLayoutPickerButton();
         QueueAppStateSave();
     }
@@ -450,13 +527,14 @@ public partial class MainWindow : Window
         _workspaces = _layouts.Count == 0
             ? savedWorkspaces.ToList()
             : savedWorkspaces
-                .Select(workspace => _workspaceRestoreService.Prepare(workspace, _layouts).Workspace)
+                .Select(workspace => _workspaceRestoreService.Prepare(workspace, RuntimeLayout.ForRestore(_layouts, workspace.LayoutId)).Workspace)
                 .ToList();
         RefreshWorkspaceComboBox();
     }
 
     private void ApplyLayout(LayoutPreset layout, bool stopHiddenPlayback = true)
     {
+        _focusedView = false;
         _selectedLayout = layout;
         SlotsGrid.Children.Clear();
         SlotsGrid.RowDefinitions.Clear();
@@ -465,6 +543,9 @@ public partial class MainWindow : Window
         var slotsById = _slots.ToDictionary(slot => slot.SlotId);
         var content = LayoutGridRenderer.Build(layout, slotsById);
         SlotsGrid.Children.Add(content);
+        RefreshFocus();
+        RefreshListening();
+        ScheduleQuality();
 
         // 새 레이아웃에서 사라진 슬롯은 화면에서 빠지므로 재생을 즉시 중지한다.
         if (stopHiddenPlayback)
@@ -518,6 +599,7 @@ public partial class MainWindow : Window
 
     private void EditLayoutsButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_layoutTransitionCoordinator.IsRunning || _restore is { Finished: false }) return;
         var currentLayout = _selectedLayout;
         var dialog = new LayoutEditorDialog(
             _layoutPresetService,
@@ -817,6 +899,7 @@ public partial class MainWindow : Window
 
     private void RecordingButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_restartPending || _closed) return;
         if (_recordingWindow is not null)
         {
             if (_recordingWindow.WindowState == WindowState.Minimized)
@@ -837,13 +920,27 @@ public partial class MainWindow : Window
             Owner = this
         };
         _recordingWindow = window;
-        window.Closed += (_, _) => _recordingWindow = null;
+        window.SummaryChanged += (summary, lowSpace) =>
+        {
+            RecordingButton.Content = $"● 녹화 {summary.Active}" +
+                (summary.Problems > 0 ? $" · 주의 {summary.Problems}" : "") +
+                (lowSpace ? " · 공간 부족" : "");
+            RecordingButton.ToolTip = summary.Text + (lowSpace ? " · 저장 공간 부족" : "");
+        };
+        window.Closed += (_, _) =>
+        {
+            _recordingWindow = null;
+            RecordingButton.Content = "● 녹화";
+            RecordingButton.ToolTip = "SOOP 방송 주소로 녹화";
+        };
         window.Show();
     }
 
     private void ApplyShortcutSettings(ShortcutSettings settings)
     {
         _shortcutSettings = settings;
+        RefreshFocus();
+        UpdateSyncManageTooltip();
         ApplyShortcutLabelsToSlots();
         RefreshSyncUi();
         UpdateExplorerToggleTooltip();
@@ -860,7 +957,7 @@ public partial class MainWindow : Window
             $"교체 {_shortcutSettings.SwapKey.Name} · " +
             $"전환 {_shortcutSettings.SwitchKey.Name} · " +
             $"사이드바 {_shortcutSettings.ToggleExplorerKey.Name} · " +
-            $"볼륨0% {_shortcutSettings.MuteAllKey.Name} · 싱크 {_shortcutSettings.SyncModeKey.Name}.";
+            $"전체 음소거 {_shortcutSettings.MuteAllKey.Name} · 싱크 {_shortcutSettings.SyncModeKey.Name} · 집중 {_shortcutSettings.FocusKey.Name}.";
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -871,7 +968,7 @@ public partial class MainWindow : Window
             {
                 _activeWorkspace = _workspaces.FirstOrDefault(workspace => workspace.Id == _loadedAppState.LastWorkspaceId);
                 RefreshWorkspaceComboBox();
-                await ApplyWorkspaceAsync(_loadedAppState.LastSession, setActiveWorkspace: false);
+                if (!await ApplyWorkspaceAsync(_loadedAppState.LastSession, setActiveWorkspace: false)) return;
                 SelectSlotFromState(_loadedAppState.SelectedSlotId);
                 StatusTextBlock.Text = $"Last session restored. Presets are stored under: {_presetStorageService.DataFolder}";
                 return;
@@ -880,7 +977,7 @@ public partial class MainWindow : Window
             var lastWorkspace = _workspaces.FirstOrDefault(workspace => workspace.Id == _loadedAppState?.LastWorkspaceId);
             if (lastWorkspace is not null)
             {
-                await ApplyWorkspaceAsync(lastWorkspace, setActiveWorkspace: true);
+                if (!await ApplyWorkspaceAsync(lastWorkspace, setActiveWorkspace: true)) return;
                 SelectSlotFromState(_loadedAppState?.SelectedSlotId);
             }
         }
@@ -888,7 +985,7 @@ public partial class MainWindow : Window
         {
             _isAppStateAutoSaveReady = true;
             QueueAppStateSave();
-            _ = StartAutomaticUpdateCheckAsync();
+            if (!_closed) _ = StartAutomaticUpdateCheckAsync();
         }
     }
 
@@ -1040,12 +1137,29 @@ public partial class MainWindow : Window
         try
         {
             StatusTextBlock.Text = $"업데이트 {update.Version} 다운로드 중...";
-            var restarting = await _updateService.DownloadAndApplyAsync(
-                () => _presetStorageService.SaveAppState(CaptureAppState()),
-                _updateCancellationTokenSource.Token);
-            if (!restarting)
+            var acquired = false;
+            var restarting = false;
+            try
             {
-                StatusTextBlock.Text = "다운로드할 업데이트를 찾지 못했습니다. 업데이트 확인을 다시 실행해 주세요.";
+                restarting = await _updateService.DownloadAndApplyGuardedAsync(async () =>
+                {
+                    if (_closed || _restartPending || _closeAfterCleanup || !CanSaveSession) return false;
+                    var window = _recordingWindow;
+                    if (window is not null && !await window.PrepareExitAsync(this)) return false;
+                    acquired = _restartPending = true;
+                    if (!CanSaveSession) return false;
+                    _saves.Flush(force: true);
+                    return true;
+                }, _updateCancellationTokenSource.Token);
+                if (!restarting) StatusTextBlock.Text = "업데이트 적용을 보류했습니다.";
+            }
+            finally
+            {
+                if (acquired && !restarting)
+                {
+                    _restartPending = false;
+                    _recordingWindow?.ReleaseExit();
+                }
             }
         }
         catch (OperationCanceledException) when (_updateCancellationTokenSource.IsCancellationRequested)
@@ -1141,7 +1255,7 @@ public partial class MainWindow : Window
         if (_selectedLayout is not { } layout)
         {
             LayoutPickerButton.Content = "레이아웃 선택";
-            LayoutPickerButton.ToolTip = "설정 → 레이아웃에서 레이아웃을 먼저 생성하세요.";
+            LayoutPickerButton.ToolTip = "빠른 시작에서 화면 구성을 선택하세요.";
             LayoutPickerButton.IsEnabled = false;
             return;
         }
@@ -1268,6 +1382,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        _removing = true;
         UpdateRemoveSlotButtons(isActive: true, visibleSlotIds);
     }
 
@@ -1283,6 +1398,7 @@ public partial class MainWindow : Window
 
     private void ClearRemoveSelection(bool hideCards)
     {
+        _removing = false;
         _slotRemovalSelectionService.Clear();
 
         foreach (var slot in _slots)
@@ -1313,7 +1429,7 @@ public partial class MainWindow : Window
         }
 
         var targetSlotCount = _slotRemovalSelectionService.GetTargetSlotCount(visibleSlotIds.Count);
-        var candidates = _layoutTemplateCandidateService.GetTemplatesForSlotCount(_layouts, targetSlotCount);
+        var candidates = _layoutTemplateCandidateService.GetTemplatesForSlotCountOrTemporary(_layouts, targetSlotCount);
         var removalLabel = string.Join(", ", removalSlotIds.Select(slotId => $"Slot {slotId}"));
 
         _layoutCardMode = LayoutCardMode.Remove;
@@ -1403,9 +1519,8 @@ public partial class MainWindow : Window
 
         var survivors = visibleSlotIds
             .Where(slotId => !removalSlotIds.Contains(slotId))
-            .Select(slotId => _slots.First(candidate => candidate.SlotId == slotId))
-            .Select(candidate => (candidate.CurrentUrl, candidate.CurrentStreamName))
             .ToArray();
+        RememberLayout(currentLayout);
 
         // RemoveSlotRequested only toggles a pending selection. Commit it after the layout is chosen.
         await RemoveSyncMembersAsync(removalSlotIds);
@@ -1439,6 +1554,12 @@ public partial class MainWindow : Window
             currentSlots,
             _selectedSlot?.SlotId);
 
+        if (template.Slots.Count < currentLayout.Slots.Count)
+        {
+            RememberLayout(currentLayout);
+            await RemoveSyncMembersAsync(plan.ClosedSourceSlotIds);
+        }
+        else SetUndo(null);
         await ApplyLayoutTransitionPlanAsync(plan);
 
         StatusTextBlock.Text = plan.ClosedStreamCount > 0
@@ -1449,73 +1570,24 @@ public partial class MainWindow : Window
 
     private async Task ApplyLayoutTransitionPlanAsync(LayoutTransitionPlan plan)
     {
-        await ApplySelectedLayoutAsync(plan.TargetLayout, clearHiddenSlots: true);
-
-        foreach (var assignment in plan.Assignments)
-        {
-            var targetSlot = _slots.First(candidate => candidate.SlotId == assignment.TargetSlotId);
-            if (targetSlot.CurrentUrl.Equals(assignment.StreamUrl, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (assignment.StreamUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
-            {
-                await targetSlot.ClearAsync();
-            }
-            else
-            {
-                await NavigateSlotAsync(targetSlot, assignment.StreamUrl, assignment.StreamName);
-            }
-        }
-
-        if (plan.PreferredTargetSlotId is { } preferredTargetSlotId &&
-            _slots.FirstOrDefault(slot => slot.SlotId == preferredTargetSlotId) is { } preferredTarget)
-        {
-            SelectSlot(preferredTarget);
-        }
+        var sources = plan.Assignments.ToDictionary(a => a.TargetSlotId, a => a.SourceSlotId);
+        var used = sources.Values.OfType<int>().ToHashSet();
+        var available = new Queue<int>(plan.TargetLayout.Slots.Select(s => s.SlotId).Concat(Enumerable.Range(1, 16)).Except(used));
+        var ids = plan.TargetLayout.Slots.Select(s => sources[s.SlotId] ?? available.Dequeue()).ToArray();
+        var bound = RuntimeLayout.Bind(plan.TargetLayout, ids);
+        await ApplySelectedLayoutAsync(bound, clearHiddenSlots: true);
+        SelectSlotFromState(plan.PreferredSourceSlotId ?? _selectedSlot?.SlotId);
     }
 
-    // 새 템플릿을 적용하고, 보존된 채널을 템플릿 슬롯에 순서대로 다시 채운다.
-    private async Task RefillTemplateSlotsAsync(
-        LayoutPreset template,
-        IReadOnlyList<(string CurrentUrl, string CurrentStreamName)> survivors)
-    {
-        var targetSlotIds = template.Slots
-            .Select(templateSlot => templateSlot.SlotId)
-            .OrderBy(slotId => slotId)
-            .ToArray();
-
-        await ApplySelectedLayoutAsync(template, clearHiddenSlots: true);
-
-        for (var index = 0; index < targetSlotIds.Length; index++)
-        {
-            var targetSlot = _slots.First(candidate => candidate.SlotId == targetSlotIds[index]);
-            var desiredUrl = index < survivors.Count ? survivors[index].CurrentUrl : "about:blank";
-            var desiredName = index < survivors.Count ? survivors[index].CurrentStreamName : null;
-
-            if (targetSlot.CurrentUrl.Equals(desiredUrl, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (desiredUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
-            {
-                await targetSlot.ClearAsync();
-            }
-            else
-            {
-                await NavigateSlotAsync(targetSlot, desiredUrl, desiredName);
-            }
-        }
-    }
+    private Task RefillTemplateSlotsAsync(LayoutPreset template, IReadOnlyList<int> survivors) =>
+        ApplySelectedLayoutAsync(RuntimeLayout.Bind(template, survivors), clearHiddenSlots: true);
 
     private void ShowLayoutCards()
     {
         ClearRemoveSelection(hideCards: false);
         _layoutCardMode = LayoutCardMode.Add;
-        var currentVisibleSlotCount = _selectedLayout?.EffectiveSlotCount ?? GetVisibleSlotViews().Count();
-        var candidates = _layoutTemplateCandidateService.GetCandidates(_layouts, currentVisibleSlotCount);
+        var currentVisibleSlotCount = _selectedLayout?.Slots.Count ?? GetVisibleSlotViews().Count();
+        var candidates = _layoutTemplateCandidateService.GetTemplatesForSlotCountOrTemporary(_layouts, currentVisibleSlotCount + 1);
         _layoutCardPresenter.Show(candidates, SlotsGrid, LayoutCardMode.Add);
 
         StatusTextBlock.Text = candidates.Count > 0
@@ -1563,7 +1635,7 @@ public partial class MainWindow : Window
     private void ToggleDirectLayoutPicker()
     {
         ExitSyncMode();
-        if (_layoutTransitionCoordinator.IsRunning)
+        if (_layoutTransitionCoordinator.IsRunning || _restore is { Finished: false })
         {
             StatusTextBlock.Text = "레이아웃 전환이 진행 중입니다.";
             return;
@@ -1651,7 +1723,7 @@ public partial class MainWindow : Window
 
     private async Task RunLayoutTransitionAsync(Func<Task> transition)
     {
-        if (_layoutTransitionCoordinator.IsRunning)
+        if (_layoutTransitionCoordinator.IsRunning || _restore is { Finished: false })
         {
             StatusTextBlock.Text = "레이아웃 전환이 이미 진행 중입니다.";
             return;
@@ -1682,6 +1754,12 @@ public partial class MainWindow : Window
     private async Task ApplyTemplateFromCardAsync(LayoutPreset template, string? url, string? streamName)
     {
         var previousSlotIds = _selectedLayout?.Slots.Select(slot => slot.SlotId).ToHashSet() ?? [];
+        SetUndo(null);
+        if (!previousSlotIds.IsSubsetOf(template.Slots.Select(s => s.SlotId)))
+        {
+            var extra = Enumerable.Range(1, 16).First(i => !previousSlotIds.Contains(i));
+            template = RuntimeLayout.Bind(template, [.. previousSlotIds.Order(), extra]);
+        }
         var targetSlotId = url is null ? null : ResolveDropTargetSlotId(template, previousSlotIds);
 
         await ApplySelectedLayoutAsync(template, clearHiddenSlots: true);
@@ -1835,7 +1913,7 @@ public partial class MainWindow : Window
     private async Task LoadDroppedStreamIntoSlotAsync(StreamSlotView targetSlot, string url, string? streamName)
     {
         SelectSlot(targetSlot);
-        await NavigateSlotAsync(targetSlot, url, streamName);
+        await NavigateSlotAsync(targetSlot, url, streamName, applyMuteNew: true);
 
         StatusTextBlock.Text = string.IsNullOrWhiteSpace(streamName)
             ? $"Dropped URL into Slot {targetSlot.SlotId}: {url}"
@@ -1847,13 +1925,14 @@ public partial class MainWindow : Window
 
     private async void LoadWorkspaceButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_layoutTransitionCoordinator.IsRunning) return;
         if (WorkspaceComboBox.SelectedItem is not WorkspacePreset workspace)
         {
             StatusTextBlock.Text = "No preset is selected.";
             return;
         }
 
-        await ApplyWorkspaceAsync(workspace, setActiveWorkspace: true);
+        if (!await ApplyWorkspaceAsync(workspace, setActiveWorkspace: true)) return;
         StatusTextBlock.Text = $"Preset loaded: {workspace.Name}";
     }
 
@@ -1881,7 +1960,7 @@ public partial class MainWindow : Window
 
     private void MuteAllButton_Click(object sender, RoutedEventArgs e)
     {
-        MuteAllSlots();
+        ToggleGlobalMute();
     }
 
     private async void RefreshPlayingScreensButton_Click(object sender, RoutedEventArgs e)
@@ -1889,8 +1968,7 @@ public partial class MainWindow : Window
         await ReloadPlayingScreensAsync();
     }
 
-    // 단발성 동작: 모든 슬롯 볼륨을 0%로 내린다(복원 없음). 버튼과 단축키가 함께 호출한다.
-    private void MuteAllSlots()
+    private void ZeroVolumes_Click(object sender, RoutedEventArgs e)
     {
         foreach (var slot in _slots)
         {
@@ -2030,6 +2108,9 @@ public partial class MainWindow : Window
 
         _selectedSlot = slot;
         _selectedSlot.SetSelected(true);
+        RefreshListening();
+        ScheduleQuality();
+        if (_focusedView) RefreshFocus();
         StatusTextBlock.Text = $"Selected Slot {slot.SlotId} / Group {slot.ProfileGroupId}";
         QueueAppStateSave();
     }
@@ -2071,15 +2152,8 @@ public partial class MainWindow : Window
             LayoutId = layoutId,
             Slots = _slots
                 .OrderBy(slot => slot.SlotId)
-                .Select(slot => new WorkspaceSlot
-                {
-                    SlotId = slot.SlotId,
-                    StreamName = slot.CurrentStreamName,
-                    StreamUrl = slot.CurrentUrl,
-                    Muted = false,
-                    VolumePercent = slot.VolumePercent,
-                    ProfileGroupId = slot.ProfileGroupId
-                })
+                .Select(slot => WorkspaceRestoreRun.Capture(_restore, slot.SlotId, slot.CurrentUrl,
+                    slot.CurrentStreamName, slot.ConfiguredVolume, slot.ProfileGroupId, slot.IsMuted, slot.Channel))
                 .ToArray(),
             Sync = CaptureSyncPreset()
         };
@@ -2098,6 +2172,7 @@ public partial class MainWindow : Window
 
         return new AppState
         {
+            Playback = _playback,
             LastWorkspaceId = _activeWorkspace?.Id,
             SelectedSlotId = _selectedSlot?.SlotId,
             LastSession = CaptureWorkspace("last_session", "Last Session"),
@@ -2116,98 +2191,78 @@ public partial class MainWindow : Window
         };
     }
 
-    private void FlushAppStateSave()
-    {
-        if (!_isAppStateAutoSaveReady)
-        {
-            return;
-        }
+    private bool CanSaveSession => SessionPolicy.CanSave(_closed, _isAppStateAutoSaveReady, _restore);
 
-        _presetStorageService.SaveAppState(CaptureAppState());
-    }
+    private void FlushAppStateSave() => _saves.Flush();
 
     private void QueueAppStateSave()
     {
-        if (!_isAppStateAutoSaveReady)
-        {
-            return;
-        }
-
-        _appStateSaveTimer ??= CreateAppStateSaveTimer();
-        _appStateSaveTimer.Stop();
-        _appStateSaveTimer.Start();
+        if (CanSaveSession) _saves.Queue();
     }
 
-    private DispatcherTimer CreateAppStateSaveTimer()
+    private async Task<bool> ApplyWorkspaceAsync(WorkspacePreset workspace, bool setActiveWorkspace)
     {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-            FlushAppStateSave();
-        };
-        return timer;
-    }
+        if (_closed) return false;
+        SetUndo(null);
+        _saves.Suspend();
+        _restore.Dispose();
+        var run = _restore = new WorkspaceRestoreRun(WorkspaceRestoreRun.MaxConcurrentRestores, _restoreGroups);
+        foreach (var slot in _slots) slot.HideRestoreFailure();
+        await ApplySyncPresetAsync(workspace.Sync, run.Token);
+        if (run.Token.IsCancellationRequested) return false;
 
-    private async Task ApplyWorkspaceAsync(WorkspacePreset workspace, bool setActiveWorkspace)
-    {
-        await ApplySyncPresetAsync(workspace.Sync);
-
-        // 사용자 지정 레이아웃이 하나도 없으면 표시할 레이아웃이 없으므로 빈 상태로 둔다.
         if (_layouts.Count == 0)
         {
             ShowEmptyLayoutState();
-            if (setActiveWorkspace)
-            {
-                _activeWorkspace = workspace;
-                RefreshWorkspaceComboBox();
-            }
-
-            QueueAppStateSave();
-            return;
-        }
-
-        var preparedWorkspace = _workspaceRestoreService.Prepare(workspace, _layouts);
-        workspace = preparedWorkspace.Workspace;
-        var layout = preparedWorkspace.Layout;
-        if (_selectedLayout?.Id.Equals(layout.Id, StringComparison.OrdinalIgnoreCase) != true)
-        {
-            await ApplySelectedLayoutAsync(layout, clearHiddenSlots: false);
+            run.KeepUnopened(workspace.Slots);
         }
         else
         {
-            ApplyLayout(layout);
+            var prepared = _workspaceRestoreService.Prepare(workspace, RuntimeLayout.ForRestore(_layouts, workspace.LayoutId));
+            workspace = prepared.Workspace;
+            foreach (var slot in _slots) slot.HoldOutput();
+            ApplyLayout(prepared.Layout, stopHiddenPlayback: false);
+            RefreshLayoutSelector();
+            EnsureSelectedSlotVisible(prepared.Layout);
+            foreach (var target in workspace.Slots)
+            {
+                var slot = _slots.First(s => s.SlotId == target.SlotId);
+                RestoreChannel(slot, target);
+            }
+            if (!_isAppStateAutoSaveReady) SelectSlotFromState(_loadedAppState?.SelectedSlotId);
+            RefreshListening();
+            await run.RestoreAsync(workspace.Slots, NavigateRestoreAsync, ShowRestoreError);
         }
 
-        var workspaceSlots = workspace.Slots.ToDictionary(slot => slot.SlotId);
-        var visibleSlotIds = layout.Slots.Select(slot => slot.SlotId).ToHashSet();
-
-        foreach (var slot in _slots.OrderBy(slot => slot.SlotId))
-        {
-            if (!workspaceSlots.TryGetValue(slot.SlotId, out var workspaceSlot))
-            {
-                continue;
-            }
-
-            slot.SetMuted(false);
-            slot.SetVolumePercentSilently(workspaceSlot.VolumePercent);
-            if (visibleSlotIds.Contains(slot.SlotId))
-            {
-                await NavigateSlotAsync(slot, workspaceSlot.StreamUrl, workspaceSlot.StreamName);
-            }
-            else
-            {
-                await slot.ClearAsync();
-            }
-        }
-
+        if (run.Token.IsCancellationRequested) return false;
         if (setActiveWorkspace)
         {
             _activeWorkspace = workspace;
             RefreshWorkspaceComboBox();
         }
-
         QueueAppStateSave();
+        return true;
+    }
+
+    private Task NavigateRestoreAsync(WorkspaceSlot target, CancellationToken token)
+    {
+        var slot = _slots.First(s => s.SlotId == target.SlotId);
+        slot.HideRestoreFailure();
+        return NavigateSlotAsync(slot, target.StreamUrl, target.StreamName, token);
+    }
+
+    private void ShowRestoreError(int id, Exception error)
+    {
+        Trace.WriteLine($"Slot {id} restore failed: {error.Message}");
+        _slots.First(s => s.SlotId == id).ShowRestoreFailure(_restore.Pending(id)?.StreamName);
+    }
+
+    private async void RetryRestore(StreamSlotView slot)
+    {
+        if (_closed) return;
+        var run = _restore;
+        await run.TryAsync(slot.SlotId, NavigateRestoreAsync, ShowRestoreError);
+        if (!run.Token.IsCancellationRequested) QueueAppStateSave();
     }
 
     private void UpsertWorkspace(WorkspacePreset workspace)
@@ -2367,14 +2422,46 @@ public partial class MainWindow : Window
     // 전체 볼륨 0% 버튼 툴팁에 현재 단축키를 함께 표시한다.
     private void UpdateMuteAllTooltip()
     {
-        MuteAllButton.ToolTip = $"모든 화면의 볼륨을 0%로 변경 ({_shortcutSettings.MuteAllKey.Name})";
+        MuteAllButton.Content = _playback.GlobalMute
+            ? $"음소거 중 · 해제 ({_shortcutSettings.MuteAllKey.Name})" : "전체 음소거";
+        MuteAllButton.ToolTip = $"전체 음소거 전환 ({_shortcutSettings.MuteAllKey.Name}) · 설정 음량 유지";
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel) MainWindow_Closing(this, e);
+        else if (_closeAfterCleanup)
+        {
+            _closeAfterCleanup = false;
+            _recordingWindow?.ReleaseExit();
+        }
+    }
+
+    private async Task CloseAfterRecordingsAsync(RecordingWindow window)
+    {
+        if (!await window.PrepareExitAsync(this)) return;
+        await System.Windows.Threading.Dispatcher.Yield();
+        _closeAfterCleanup = true;
+        Close();
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
+        var action = SessionPolicy.Closing(_closeAfterCleanup || _restartPending,
+            _recordingWindow?.ExitPending == true, _recordingWindow?.HasActiveRecordings == true);
+        if (action != CloseAction.Allow)
+        {
+            e.Cancel = true;
+            if (action == CloseAction.Confirm) _ = CloseAfterRecordingsAsync(_recordingWindow!);
+            return;
+        }
         _updateCancellationTokenSource.Cancel();
         _updateCheckTimer.Stop();
-        _appStateSaveTimer?.Stop();
+        if (CanSaveSession) FlushAppStateSave();
+        _closed = true;
+        _qualityDelay?.Cancel();
+        _restore.Dispose();
     }
 
     private async void ApplyQualityPolicyButton_Click(object sender, RoutedEventArgs e)
@@ -2408,6 +2495,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        SetPlayback(_playback with { Preset = QualityPreset.Uniform });
         var previousItem = AudibleQualityComboBox.SelectedItem;
         SetQualityComboBoxSelection(AudibleQualityComboBox, qualityKey, menuItem.Header?.ToString());
         RefreshQualityMenuChecks();
@@ -2418,29 +2506,36 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task NavigateSlotAsync(StreamSlotView slot, string url, string? streamName = null)
+    private async Task NavigateSlotAsync(StreamSlotView slot, string url, string? streamName = null,
+        CancellationToken token = default, bool applyMuteNew = false)
     {
+        if (!token.CanBeCanceled)
+        {
+            _restore.Forget(slot.SlotId);
+            slot.HideRestoreFailure();
+        }
         var normalizedUrl = _streamNavigationService.NormalizeUrl(url);
         if (normalizedUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
         {
-            await slot.ClearAsync();
+            await slot.ClearAsync(token);
             return;
         }
 
         if (ShouldReleaseSlotBeforeNavigation(slot, normalizedUrl))
         {
-            await slot.StopPlaybackForReplacementAsync();
-            await Task.Delay(SoopSlotReplacementReleaseDelay);
+            await slot.StopPlaybackForReplacementAsync(token);
+            await _restoreGroups.BeginReleaseAsync(slot.ProfileGroupId, SoopSlotReplacementReleaseDelay, token);
         }
 
-        await ApplyQualityPolicyToSlotAsync(slot);
+        if (applyMuteNew && _playback.MuteNew) slot.SetMuted(true);
+        slot.PreferQuality(QualityFor(slot));
 
-        await slot.NavigateAsync(normalizedUrl, streamName);
+        await slot.NavigateAsync(normalizedUrl, streamName, token);
     }
 
     private static bool ShouldReleaseSlotBeforeNavigation(StreamSlotView slot, string normalizedUrl)
     {
-        return !slot.CurrentUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase) &&
+        return slot.HasNavigated && !slot.CurrentUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase) &&
                !normalizedUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase) &&
                (IsSoopUrl(slot.CurrentUrl) || IsSoopUrl(normalizedUrl));
     }
@@ -2450,6 +2545,7 @@ public partial class MainWindow : Window
         bool bypassCooldown = false,
         string recoveryReason = "방송 개수 경고")
     {
+        if (_closed) return false;
         var groupId = triggeringSlot.ProfileGroupId;
         if (!_recoveringSoopLimitGroups.Add(groupId))
         {
@@ -2457,8 +2553,17 @@ public partial class MainWindow : Window
             return false;
         }
 
+        var groupGate = _restoreGroups.For(groupId);
+        var acquired = false;
+        var run = _restore;
         try
         {
+            // Wait outside the group lock so queued restores can finish first.
+            await run.Completion;
+            await groupGate.WaitAsync(run.Token);
+            acquired = true;
+            await _restoreGroups.WaitForReleaseAsync(groupId, run.Token);
+            run.Token.ThrowIfCancellationRequested();
             Trace.WriteLine(
                 $"[{DateTimeOffset.Now:O}] SOOP recovery requested: Group={groupId}, " +
                 $"Reason={recoveryReason}, TriggerSlot={triggeringSlot.SlotId}, Url={triggeringSlot.CurrentUrl}");
@@ -2500,16 +2605,17 @@ public partial class MainWindow : Window
 
             foreach (var slot in slotsToClear)
             {
-                await slot.StopPlaybackForReplacementAsync();
+                await slot.StopPlaybackForReplacementAsync(run.Token);
             }
 
-            await Task.Delay(SoopGroupRecoveryReleaseDelay);
+            await _restoreGroups.BeginReleaseAsync(groupId, SoopGroupRecoveryReleaseDelay, run.Token);
 
             foreach (var (slot, url, streamName) in slotsToRestore)
             {
-                await NavigateSlotAsync(slot, url, streamName);
-                await slot.WaitForPlaybackReadyAsync();
-                await Task.Delay(SoopGroupRecoveryStepDelay);
+                run.Token.ThrowIfCancellationRequested();
+                await NavigateSlotAsync(slot, url, streamName, run.Token);
+                await slot.WaitForPlaybackReadyAsync(run.Token);
+                await Task.Delay(SoopGroupRecoveryStepDelay, run.Token);
             }
 
             StatusTextBlock.Text =
@@ -2518,6 +2624,10 @@ public partial class MainWindow : Window
                 $"[{DateTimeOffset.Now:O}] SOOP recovery completed: Group={groupId}, Restored={slotsToRestore.Length}");
             UpdateDiagnostics();
             return true;
+        }
+        catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
+        {
+            return false;
         }
         catch (Exception ex)
         {
@@ -2528,6 +2638,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (acquired) groupGate.Release();
             _recoveringSoopLimitGroups.Remove(groupId);
         }
     }
@@ -2579,39 +2690,57 @@ public partial class MainWindow : Window
         await ClearSlotsAsync(hiddenNonBlankSlots, "Clearing hidden slots");
     }
 
-    private async Task ApplyQualityPolicyToSlotsAsync(IReadOnlyList<StreamSlotView> targetSlots)
+    private Task ApplyQualityPolicyToSlotsAsync(IReadOnlyList<StreamSlotView> targetSlots)
     {
-        if (targetSlots.Count == 0)
-        {
-            return;
-        }
-
-        var policyText = GetQualityLabel(AudibleQualityComboBox);
-        StatusTextBlock.Text = $"화질 정책 적용 중: {policyText} / {targetSlots.Count} slot(s)";
-
-        var results = new List<(StreamSlotView Slot, StreamQualityApplyResult Result)>();
-        foreach (var slot in targetSlots)
-        {
-            results.Add((slot, await ApplyQualityPolicyToSlotAsync(slot)));
-        }
-
-        var successCount = results.Count(item => item.Result.IsSuccess);
-        if (successCount == results.Count)
-        {
-            StatusTextBlock.Text = $"화질 정책 적용 완료: {policyText} / {successCount}/{results.Count} slot(s)";
-            return;
-        }
-
-        var firstFailure = results.FirstOrDefault(item => !item.Result.IsSuccess);
-        StatusTextBlock.Text =
-            $"화질 정책 적용 일부 실패: {successCount}/{results.Count} slot(s). " +
-            $"Slot {firstFailure.Slot.SlotId}: {firstFailure.Result.Message}";
+        return Task.WhenAll(targetSlots.Select(slot => slot.ApplyQualityAsync(QualityFor(slot))));
     }
 
-    private Task<StreamQualityApplyResult> ApplyQualityPolicyToSlotAsync(StreamSlotView slot)
+    private void UpdateQualityHeader()
     {
-        var qualityKey = GetQualityKey(AudibleQualityComboBox);
-        return slot.ApplyQualityAsync(qualityKey);
+        QualityResultsMenu.Header = ActualWidth < 1100 ? "화질 결과" : QualityResultsMenu.ToolTip ?? "화질 결과";
+    }
+
+    private void RefreshQualityResults()
+    {
+        if (_closed || QualityResultsMenu is null) return;
+        _mixer?.Refresh();
+        var slots = _slots.Where(s => s.Quality.Current != null).ToArray();
+        var confirmed = slots.Count(s => s.Quality.Current!.IsSuccess);
+        var problems = slots.Where(s => s.Quality.Current!.CanRetry)
+            .Select(s => (s.Quality, Result: s.Quality.Current!)).ToArray();
+        QualityResultsMenu.Visibility = slots.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var policy = _playback.Preset switch
+        {
+            QualityPreset.Highest => "최고",
+            QualityPreset.Balanced => "균형",
+            QualityPreset.PowerSaving => "절전",
+            QualityPreset.LowLoad => "16화면 저부하",
+            _ => "일괄"
+        };
+        QualityResultsMenu.ToolTip = $"{policy} 화질 {confirmed}/{slots.Length}" +
+            (problems.Length > 0 ? $" · 주의 {problems.Length}" : "");
+        UpdateQualityHeader();
+        QualityResultsMenu.Items.Clear();
+        if (problems.Length > 0)
+        {
+            var retry = new MenuItem { Header = "미완료 칸 모두 재시도", Foreground = Brushes.Black };
+            retry.Click += async (_, _) => await Task.WhenAll(
+                problems.Select(p => p.Quality.RetryAsync(p.Result)));
+            QualityResultsMenu.Items.Add(retry);
+            QualityResultsMenu.Items.Add(new Separator());
+        }
+        foreach (var slot in slots)
+        {
+            var result = slot.Quality.Current!;
+            var row = new MenuItem
+            {
+                Header = $"{slot.SlotId}번{(slot.Channel.QualityPin != null ? " 고정" : "")} · {result.Message}" + (result.CanRetry ? " · 재시도" : ""),
+                Foreground = Brushes.Black,
+                IsEnabled = result.CanRetry
+            };
+            row.Click += async (_, _) => await slot.Quality.RetryAsync(result);
+            QualityResultsMenu.Items.Add(row);
+        }
     }
 
     private StreamSlotView[] GetVisibleNonBlankSlots()
@@ -2666,6 +2795,7 @@ public partial class MainWindow : Window
         foreach (var item in QualityMenuItem.Items.OfType<MenuItem>())
         {
             item.IsChecked =
+                _playback.Preset == QualityPreset.Uniform &&
                 item.Tag is string qualityKey &&
                 qualityKey.Equals(selectedQualityKey, StringComparison.OrdinalIgnoreCase) &&
                 item.Header?.ToString()?.Equals(selectedQualityLabel, StringComparison.OrdinalIgnoreCase) == true;
@@ -2727,6 +2857,7 @@ public partial class MainWindow : Window
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
+        QueueAppStateSave();
         UpdateMaximizeRestoreGlyph();
         QueueRefreshOverlayPlacements();
     }

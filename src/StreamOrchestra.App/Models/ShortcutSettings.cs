@@ -18,7 +18,8 @@ public enum ShortcutAction
     /// <summary>모든 화면의 볼륨을 0%로 내림(단발성).</summary>
     MuteAll,
 
-    SyncMode
+    SyncMode,
+    FocusView
 }
 
 /// <summary>
@@ -48,10 +49,25 @@ public sealed record ShortcutSettings
     // 사이드바 토글 기본값: Tab(0x09).
     public ShortcutKey ToggleExplorerKey { get; init; } = ShortcutKey.Create(0x09, "Tab");
 
-    // 전체 볼륨 0% 기본값: M(0x4D).
+    // 전체 음소거 기본값: M(0x4D).
     public ShortcutKey MuteAllKey { get; init; } = ShortcutKey.Create(0x4D, "M");
 
     public ShortcutKey SyncModeKey { get; init; } = ShortcutKey.Create(0x53, "S");
+
+    private readonly ShortcutKey? focusKey;
+    public ShortcutKey FocusKey
+    {
+        get
+        {
+            if (focusKey is not null) return focusKey;
+            // Earlier profiles can already bind F to a different action.
+            var key = "FGHJKLU".First(k => k != RemoveKey.VirtualKey && k != SwapKey.VirtualKey &&
+                k != SwitchKey.VirtualKey && k != ToggleExplorerKey.VirtualKey &&
+                k != MuteAllKey.VirtualKey && k != SyncModeKey.VirtualKey);
+            return ShortcutKey.Create(key, key.ToString());
+        }
+        init => focusKey = value;
+    }
 
     /// <summary>지정한 동작에 매핑된 키를 돌려준다.</summary>
     public ShortcutKey GetKey(ShortcutAction action) => action switch
@@ -62,6 +78,7 @@ public sealed record ShortcutSettings
         ShortcutAction.ToggleExplorer => ToggleExplorerKey,
         ShortcutAction.MuteAll => MuteAllKey,
         ShortcutAction.SyncMode => SyncModeKey,
+        ShortcutAction.FocusView => FocusKey,
         _ => RemoveKey
     };
 
@@ -98,7 +115,8 @@ public sealed record ShortcutSettings
             return ShortcutAction.MuteAll;
         }
 
-        return SyncModeKey.VirtualKey == virtualKey ? ShortcutAction.SyncMode : null;
+        if (SyncModeKey.VirtualKey == virtualKey) return ShortcutAction.SyncMode;
+        return FocusKey.VirtualKey == virtualKey ? ShortcutAction.FocusView : null;
     }
 
     /// <summary>모든 동작이 서로 다른(0·ESC가 아닌) 키를 가지는 유효한 순열인지 검사한다.</summary>
@@ -111,7 +129,8 @@ public sealed record ShortcutSettings
             SwitchKey.VirtualKey,
             ToggleExplorerKey.VirtualKey,
             MuteAllKey.VirtualKey,
-            SyncModeKey.VirtualKey
+            SyncModeKey.VirtualKey,
+            FocusKey.VirtualKey
         ];
 
         if (keys.Any(virtualKey => virtualKey == 0 || virtualKey == VkEscape))
@@ -130,6 +149,7 @@ public sealed record ShortcutSettings
         ShortcutAction.ToggleExplorer => this with { ToggleExplorerKey = key },
         ShortcutAction.MuteAll => this with { MuteAllKey = key },
         ShortcutAction.SyncMode => this with { SyncModeKey = key },
+        ShortcutAction.FocusView => this with { FocusKey = key },
         _ => this
     };
 

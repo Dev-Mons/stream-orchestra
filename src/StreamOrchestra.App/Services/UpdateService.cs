@@ -119,13 +119,23 @@ public sealed class UpdateService
     {
         ArgumentNullException.ThrowIfNull(beforeRestart);
 
+        return await DownloadAndApplyGuardedAsync(() =>
+        {
+            beforeRestart();
+            return Task.FromResult(true);
+        }, cancellationToken);
+    }
+
+    internal async Task<bool> DownloadAndApplyGuardedAsync(Func<Task<bool>> beforeRestart, CancellationToken cancellationToken)
+    {
         if (!await _checker.DownloadUpdateAsync(cancellationToken))
         {
             return false;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        beforeRestart();
+        if (!await beforeRestart()) return false;
+        cancellationToken.ThrowIfCancellationRequested();
         _checker.ApplyUpdateAndRestart();
         return true;
     }

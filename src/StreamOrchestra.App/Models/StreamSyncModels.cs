@@ -2,6 +2,10 @@ namespace StreamOrchestra.App.Models;
 
 public sealed class SyncGroupPreset
 {
+    public bool AudioAlignmentEnabled { get; init; } = true;
+
+    public int? ReferenceSlotId { get; init; }
+
     public int MinimumSafetyDelayMs { get; init; } = 3000;
 
     public IReadOnlyList<SyncMemberPreset> Members { get; init; } = [];
@@ -231,7 +235,29 @@ public sealed record SyncMemberViewState(
     double? BufferSec,
     double? ErrorMs,
     int ManualDelayMs,
-    string StatusText);
+    string StatusText)
+{
+    public DateTimeOffset? LastConfirmedAtUtc { get; init; }
+
+    public bool IsAudioConfirmation { get; init; }
+
+    public bool CanBeAudioReference { get; init; }
+
+    public string DetailText
+    {
+        get
+        {
+            var evidence = IsAudioConfirmation ? "소리" : "시간축";
+            var time = LastConfirmedAtUtc is { } confirmed
+                ? $"{confirmed.ToLocalTime():yyyy-MM-dd HH:mm:ss} ({evidence})"
+                : "미확인";
+            var buffer = BufferSec is { } seconds ? $"{seconds:0.00}초" : "미확인";
+            var error = ErrorMs is { } ms ? $"{ms:+0;-0;0}ms" : "미확인";
+            return $"보정 근거 · {StatusText}    마지막 확인 · {time}\n" +
+                   $"버퍼 길이 · {buffer}    수동 지연 · {ManualDelayMs:+0;-0;0}ms    현재 오차 · {error}";
+        }
+    }
+}
 
 public sealed record SyncGroupViewState(
     SyncRuntimeState RuntimeState,

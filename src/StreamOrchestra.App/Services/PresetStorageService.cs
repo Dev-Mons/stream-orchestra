@@ -41,10 +41,27 @@ public sealed class PresetStorageService
         JsonFileStorage.Save(WorkspacesFilePath, NormalizeWorkspaces(workspaces), SerializerOptions);
     }
 
+    private sealed record LegacyState(StoredShortcuts? Shortcuts);
+    private sealed record StoredShortcuts(ShortcutKey? FocusKey);
+
     public AppState? LoadAppState()
     {
         var appState = JsonFileStorage.LoadSingle<AppState>(AppStateFilePath, SerializerOptions);
 
+        var legacyPath = Path.Combine(DataFolder, "focus-key.json");
+        if (File.Exists(legacyPath) &&
+            JsonFileStorage.LoadSingle<LegacyState>(AppStateFilePath, SerializerOptions)?.Shortcuts?.FocusKey is null)
+        {
+            try
+            {
+                if (JsonFileStorage.LoadSingle<ShortcutKey>(legacyPath, SerializerOptions) is { } key)
+                    return NormalizeAppState(appState ?? new AppState(), key);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // An inaccessible legacy file must not block loading the session.
+            }
+        }
         return appState is null ? null : NormalizeAppState(appState);
     }
 
@@ -110,10 +127,11 @@ public sealed class PresetStorageService
         return normalizedWorkspaces;
     }
 
-    private static AppState NormalizeAppState(AppState appState)
+    private static AppState NormalizeAppState(AppState appState, ShortcutKey? legacyFocus = null)
     {
         return new AppState
         {
+            Playback = appState.Playback?.Normalize() ?? new(),
             LastWorkspaceId = NormalizeOptionalText(appState.LastWorkspaceId),
             Window = appState.Window ?? new AppWindowState(),
             SelectedSlotId = NormalizeSelectedSlotId(appState.SelectedSlotId),
@@ -124,19 +142,19 @@ public sealed class PresetStorageService
             AreSlotUrlEditorsVisible = appState.AreSlotUrlEditorsVisible,
             AreSlotControlBarsAlwaysVisible = appState.AreSlotControlBarsAlwaysVisible,
             AudibleQualityKey = NormalizeQualityKey(appState.AudibleQualityKey, "original"),
-            Shortcuts = NormalizeShortcuts(appState.Shortcuts),
+            Shortcuts = NormalizeShortcuts(appState.Shortcuts, legacyFocus),
             AutoUpdate = NormalizeAutoUpdate(appState.AutoUpdate)
         };
     }
 
-    private static ShortcutSettings NormalizeShortcuts(ShortcutSettings? shortcuts)
+    private static ShortcutSettings NormalizeShortcuts(ShortcutSettings? shortcuts, ShortcutKey? legacyFocus)
     {
         if (shortcuts is null)
         {
             return new ShortcutSettings();
         }
 
-        var normalized = new ShortcutSettings
+        var normalized = shortcuts with
         {
             RemoveKey = NormalizeShortcutKey(shortcuts.RemoveKey),
             SwapKey = NormalizeShortcutKey(shortcuts.SwapKey),
@@ -153,6 +171,13 @@ public sealed class PresetStorageService
             var available = "STYUIO".First(key => normalized.GetAction(key) is null);
             normalized = normalized.With(ShortcutAction.SyncMode, ShortcutKey.Create(available, available.ToString()));
         }
+
+        if (legacyFocus is not null)
+        {
+            var migrated = normalized with { FocusKey = NormalizeShortcutKey(legacyFocus) };
+            if (migrated.IsValidPermutation()) return migrated;
+        }
+        normalized = normalized with { FocusKey = NormalizeShortcutKey(normalized.FocusKey) };
 
         return normalized.IsValidPermutation() ? normalized : new ShortcutSettings();
     }

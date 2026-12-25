@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="StreamOrchestra.Tests" />
     <ApplicationDefinition Remove="App.xaml" />
   </ItemGroup>
 

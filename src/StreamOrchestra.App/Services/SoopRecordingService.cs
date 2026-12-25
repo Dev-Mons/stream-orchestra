@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.Json;
 using StreamOrchestra.App.Models;
 
 namespace StreamOrchestra.App.Services;
@@ -9,7 +11,24 @@ public sealed class SoopRecordingService : IDisposable
 {
     private readonly object _sync = new();
     private Process? _process;
-    private bool _stopRequested;
+    private TaskCompletionSource? _stop;
+    private volatile string? _outputPath;
+    internal TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(8);
+    internal Func<string?> FindProbe { get; init; } = new RecordingToolService().FindFfprobeExecutable;
+    public string? OutputPath => _outputPath;
+    internal event Action? FinalizingOutput;
+
+    public long OutputBytes
+    {
+        get
+        {
+            if (_outputPath is not { } path) return -1;
+            try { return new FileInfo(path).Length; }
+            catch (FileNotFoundException) { return -1; }
+            catch (DirectoryNotFoundException) { return -1; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return -2; }
+        }
+    }
 
     public bool IsRecording
     {
@@ -102,12 +121,17 @@ public sealed class SoopRecordingService : IDisposable
         return arguments;
     }
 
-    public async Task<RecordingResult> RecordAsync(
+    public Task<RecordingResult> RecordAsync(
         string executablePath,
         string ffmpegExecutablePath,
         RecordingRequest request,
         IProgress<string>? output = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        RecordJobAsync(Guid.NewGuid(), executablePath, ffmpegExecutablePath, request, output, cancellationToken);
+
+    internal async Task<RecordingResult> RecordJobAsync(
+        Guid jobId, string executablePath, string ffmpegExecutablePath, RecordingRequest request,
+        IProgress<string>? output, CancellationToken cancellationToken)
     {
         if (!File.Exists(executablePath))
         {
@@ -123,7 +147,9 @@ public sealed class SoopRecordingService : IDisposable
             throw new ArgumentException("SOOP 방송 주소를 입력해 주세요.", nameof(request));
         }
 
-        Directory.CreateDirectory(request.OutputFolder);
+        var folder = Directory.CreateDirectory(request.OutputFolder).FullName;
+        var job = jobId.ToString("N");
+        var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var startInfo = new ProcessStartInfo
         {
             FileName = executablePath,
@@ -131,20 +157,52 @@ public sealed class SoopRecordingService : IDisposable
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            WorkingDirectory = request.OutputFolder
+            RedirectStandardInput = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            WorkingDirectory = folder
         };
-        foreach (var argument in BuildArguments(request, ffmpegExecutablePath))
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
+        var arguments = BuildArguments(request with { OutputFolder = folder }, ffmpegExecutablePath).ToList();
+        var template = arguments.LastIndexOf("--output") + 1;
+        arguments[template] = $"{job} {arguments[template]}";
+        arguments.InsertRange(0, ["--encoding", "utf-8", "--no-simulate", "--no-quiet",
+            "--progress-template", "download:SO_PATH:%(progress.filename)s",
+            "--print", "before_dl:SO_PATH:%(filename)s", "--print", "after_move:SO_PATH:%(filepath)s"]);
+        foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
 
         var process = new Process
         {
             StartInfo = startInfo,
             EnableRaisingEvents = true
         };
-        process.OutputDataReceived += (_, e) => ReportLine(output, e.Data);
-        process.ErrorDataReceived += (_, e) => ReportLine(output, e.Data);
+        // WaitForExitAsync can include redirected streams held open by descendants.
+        // Observe process exit independently so the EOF deadline starts at exit.
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stdout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stderr = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        process.Exited += (_, _) => exited.TrySetResult();
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is not { } line)
+            {
+                stdout.TrySetResult();
+                return;
+            }
+            if (TryReadOutputPath(line, folder, job) is { } path)
+            {
+                lock (_sync)
+                {
+                    if (_process == process && !stdout.Task.IsCompleted) _outputPath = path;
+                }
+            }
+            else
+                ReportLine(output, line);
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null) stderr.TrySetResult();
+            else ReportLine(output, e.Data);
+        };
 
         lock (_sync)
         {
@@ -155,7 +213,8 @@ public sealed class SoopRecordingService : IDisposable
             }
 
             _process = process;
-            _stopRequested = false;
+            _stop = stop;
+            _outputPath = null;
         }
 
         try
@@ -168,25 +227,35 @@ public sealed class SoopRecordingService : IDisposable
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             using var registration = cancellationToken.Register(Stop);
-            await process.WaitForExitAsync(CancellationToken.None);
-
-            bool stopRequested;
-            lock (_sync)
+            var exit = exited.Task;
+            var requested = await Task.WhenAny(exit, stop.Task) == stop.Task;
+            var forced = false;
+            if (requested && !process.HasExited)
             {
-                stopRequested = _stopRequested;
-            }
+                // FFmpeg accepts q on stdin when the downloader passes the pipe through.
+                try
+                {
+                    process.StandardInput.WriteLine("q");
+                    process.StandardInput.Close();
+                }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
 
-            if (stopRequested || cancellationToken.IsCancellationRequested)
+                try { await exit.WaitAsync(StopTimeout); }
+                catch (TimeoutException)
+                {
+                    forced = true;
+                    KillTree(process);
+                }
+            }
+            await exit;
+            try { await Task.WhenAll(stdout.Task, stderr.Task).WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (TimeoutException)
             {
-                return new RecordingResult(RecordingCompletion.Stopped, process.ExitCode, "녹화를 중지했습니다.");
+                // Freeze the last reported path before verification.
+                lock (_sync) stdout.TrySetCanceled();
             }
-
-            return process.ExitCode == 0
-                ? new RecordingResult(RecordingCompletion.Completed, 0, "방송이 종료되어 녹화를 마쳤습니다.")
-                : new RecordingResult(
-                    RecordingCompletion.Failed,
-                    process.ExitCode,
-                    "녹화에 실패했습니다. 방송 상태와 아래 로그를 확인해 주세요.");
+            FinalizingOutput?.Invoke();
+            return await VerifyAsync(process.ExitCode, requested, forced);
         }
         finally
         {
@@ -195,6 +264,7 @@ public sealed class SoopRecordingService : IDisposable
                 if (ReferenceEquals(_process, process))
                 {
                     _process = null;
+                    _stop = null;
                 }
             }
 
@@ -202,25 +272,111 @@ public sealed class SoopRecordingService : IDisposable
         }
     }
 
+    private static void KillTree(Process process)
+    {
+        try { process.Kill(entireProcessTree: true); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
+        {
+            // A child may have exited or denied access. Still wait for the root before inspecting its file.
+            try { if (!process.HasExited) process.Kill(); }
+            catch (Exception retry) when (retry is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+    }
+
     public void Stop()
     {
-        Process? process;
-        lock (_sync)
-        {
-            _stopRequested = true;
-            process = _process;
-        }
+        lock (_sync) _stop?.TrySetResult();
+    }
+
+    private static string? TryReadOutputPath(string line, string folder, string job)
+    {
+        const string marker = "SO_PATH:";
+        const string destination = "[download] Destination: ";
+        var value = line.StartsWith(marker, StringComparison.Ordinal) ? line[marker.Length..].Trim()
+            : line.StartsWith(destination, StringComparison.Ordinal) ? line[destination.Length..].Trim()
+            : null;
+        if (value is null || !Path.GetFileName(value).StartsWith(job + " ", StringComparison.Ordinal))
+            return null;
 
         try
         {
-            if (process is { HasExited: false })
-            {
-                process.Kill(entireProcessTree: true);
-            }
+            var path = Path.GetFullPath(value, folder);
+            return string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(folder),
+                StringComparison.OrdinalIgnoreCase) ? path : null;
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
         {
-            // 종료와 중지 요청이 겹친 경우 이미 끝난 프로세스로 간주한다.
+            return null;
+        }
+    }
+
+    private async Task<RecordingResult> VerifyAsync(int code, bool stopped, bool forced)
+    {
+        var path = OutputPath;
+        var bytes = OutputBytes;
+        RecordingResult Result(RecordingOutputStatus status, string message) =>
+            new(status == RecordingOutputStatus.Verified
+                ? stopped ? RecordingCompletion.Stopped : RecordingCompletion.Completed
+                : RecordingCompletion.Failed, code,
+                (forced ? "정리 시간 초과로 강제 종료했습니다. " : "") + message)
+            {
+                OutputStatus = status, OutputPath = path, Bytes = Math.Max(0, bytes), Forced = forced
+            };
+
+        if (path is null) return Result(RecordingOutputStatus.Unverified, "출력 경로를 확인할 수 없습니다.");
+        if (bytes == -1) return Result(RecordingOutputStatus.Missing, "출력 파일을 찾지 못했습니다.");
+        if (bytes == -2) return Result(RecordingOutputStatus.Unverified, "파일 크기를 확인할 수 없습니다.");
+        if (bytes == 0) return Result(RecordingOutputStatus.Empty, "출력 파일이 0바이트입니다.");
+        if (forced || code != 0) return Result(RecordingOutputStatus.Partial, $"부분 저장 · 도구 종료 코드 {code}");
+
+        var verified = await ProbeAsync(path);
+        return verified switch
+        {
+            true => Result(RecordingOutputStatus.Verified, stopped ? "중지한 지점까지 저장을 확인했습니다." : "녹화 파일을 확인했습니다."),
+            false => Result(RecordingOutputStatus.Partial, "부분 저장 · 영상 트랙 또는 재생 구간이 불완전합니다."),
+            null => Result(RecordingOutputStatus.Unverified, "검증 전 · ffprobe 또는 검사 결과를 확인해 주세요.")
+        };
+    }
+
+    internal async Task<bool?> ProbeAsync(string path)
+    {
+        try
+        {
+            if (FindProbe() is not { } probe) return null;
+            using var process = Process.Start(new ProcessStartInfo(probe)
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                ArgumentList = { "-v", "error", "-show_entries", "stream=codec_type:format=duration",
+                    "-of", "json", path }
+            });
+            if (process is null) return null;
+            var json = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (TimeoutException)
+            {
+                KillTree(process);
+                try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+                catch (TimeoutException) { }
+                return null;
+            }
+            if (process.ExitCode != 0 || !string.IsNullOrWhiteSpace(await errors)) return false;
+            using var document = JsonDocument.Parse(await json);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("streams", out var streams)) return null;
+            if (!streams.EnumerateArray().Any(s => s.TryGetProperty("codec_type", out var type)
+                && type.GetString() == "video")) return false;
+            if (!root.TryGetProperty("format", out var format) ||
+                !format.TryGetProperty("duration", out var duration) ||
+                !double.TryParse(duration.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+                || !double.IsFinite(seconds)) return null;
+            return seconds > 0;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
         }
     }
 
