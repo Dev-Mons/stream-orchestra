@@ -97,12 +97,13 @@
                 </ItemsPanelTemplate>
             </Setter.Value>
         </Setter>
+        <Setter Property="Padding" Value="{StaticResource Thickness.4}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBox">
                     <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{StaticResource Radius.Control}">
+                            CornerRadius="{StaticResource Radius.Card}">
                         <ScrollViewer x:Name="PART_ScrollViewer" Focusable="False"
                                       Style="{DynamicResource ScrollViewer.Dark}"
                                       CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"

@@ -6,6 +6,7 @@ using StreamOrchestra.App.Views;
 
 namespace StreamOrchestra.Tests;
 
+[Collection(nameof(WindowChromeCollection))]
 public sealed class RecordingWindowThumbnailTests
 {
     [Theory]

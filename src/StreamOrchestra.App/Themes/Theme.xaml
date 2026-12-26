@@ -7,6 +7,7 @@
         <ResourceDictionary Source="Tokens/Typography.xaml" />
         <ResourceDictionary Source="Tokens/Shapes.xaml" />
         <ResourceDictionary Source="Tokens/SlotPalette.xaml" />
+        <ResourceDictionary Source="Tokens/Icons.xaml" />
         <ResourceDictionary Source="Controls/ScrollBars.xaml" />
         <ResourceDictionary Source="Controls/Buttons.xaml" />
         <ResourceDictionary Source="Controls/Badges.xaml" />

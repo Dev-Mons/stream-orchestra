@@ -99,7 +99,7 @@ public static class LayoutGridRenderer
         return new Border
         {
             Style = (Style)theme["Card.Surface"],
-            Margin = (Thickness)theme["Thickness.4"],
+            Margin = (Thickness)theme["Thickness.2"],
             Padding = (Thickness)theme["Thickness.0"],
             Child = new TextBlock
             {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using StreamOrchestra.App;
 using StreamOrchestra.App.Models;
 using StreamOrchestra.App.Services;
 
@@ -43,6 +44,25 @@ public sealed class WebViewProfileServiceTests : IDisposable
         var service = new WebViewProfileService(_profileRoot);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => service.GetGroupForSlot(slotId));
+    }
+
+    [Fact]
+    public void BrowserDataGroupOptions_ShowExactlyTheMappedSlotsAndKeepExplorerFirst()
+    {
+        var service = new WebViewProfileService(_profileRoot);
+        var options = MainWindow.CreateBrowserDataGroupOptions(service);
+
+        Assert.Same(service.ExplorerGroup, options[0].Group);
+        Assert.Equal("탐색 패널", options[0].DisplayName);
+        Assert.Equal(SlotProfileGroupMapping.GroupIds, options.Skip(1).Select(option => option.Group.Id));
+        foreach (var option in options.Skip(1))
+        {
+            var id = option.Group.Id;
+            var slots = Enumerable.Range(1, SlotProfileGroupMapping.MaxSlotCount)
+                .Where(slot => SlotProfileGroupMapping.GetGroupIdForSlot(slot) == id).ToArray();
+            Assert.Equal(Enumerable.Range(slots[0], slots[^1] - slots[0] + 1), slots);
+            Assert.Equal($"그룹 {id} ({slots[0]}~{slots[^1]}번 화면)", option.DisplayName);
+        }
     }
 
     [Fact]

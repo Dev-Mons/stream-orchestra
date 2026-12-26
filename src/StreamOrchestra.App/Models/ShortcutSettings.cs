@@ -55,34 +55,44 @@ public sealed record ShortcutSettings
 
     public ShortcutKey SyncModeKey { get; init; } = ShortcutKey.Create(0x53, "S");
 
+    internal ShortcutKey ResolveSyncModeKey()
+    {
+        // Older settings may already use S for another action, including focus or highlight.
+        ReadOnlySpan<int> occupied = [FocusKey.VirtualKey, HighlightKey.VirtualKey];
+        var key = SyncModeKey.VirtualKey;
+        return key is not (0 or VkEscape) && IsAvailable(key, occupied)
+            ? SyncModeKey
+            : FirstAvailable("STYUIOPL", occupied);
+    }
+
     private readonly ShortcutKey? focusKey;
     public ShortcutKey FocusKey
     {
-        get
-        {
-            if (focusKey is not null) return focusKey;
-            // Earlier profiles can already bind F to a different action.
-            var key = "FGHJKLU".First(k => k != RemoveKey.VirtualKey && k != SwapKey.VirtualKey &&
-                k != SwitchKey.VirtualKey && k != ToggleExplorerKey.VirtualKey &&
-                k != MuteAllKey.VirtualKey && k != SyncModeKey.VirtualKey);
-            return ShortcutKey.Create(key, key.ToString());
-        }
+        get => focusKey ?? FirstAvailable("FGHJKLU", [SyncModeKey.VirtualKey]);
         init => focusKey = value;
     }
 
     private readonly ShortcutKey? highlightKey;
     public ShortcutKey HighlightKey
     {
-        get
-        {
-            if (highlightKey is not null) return highlightKey;
-            // Resolve after the seven older bindings, including a migrated focus key.
-            var key = "HBPNKJLV".First(k => k != RemoveKey.VirtualKey && k != SwapKey.VirtualKey &&
-                k != SwitchKey.VirtualKey && k != ToggleExplorerKey.VirtualKey &&
-                k != MuteAllKey.VirtualKey && k != SyncModeKey.VirtualKey && k != FocusKey.VirtualKey);
-            return ShortcutKey.Create(key, key.ToString());
-        }
+        get => highlightKey ?? FirstAvailable("HBPNKJLV", [SyncModeKey.VirtualKey, FocusKey.VirtualKey]);
         init => highlightKey = value;
+    }
+
+    private bool IsAvailable(int key, ReadOnlySpan<int> additionalKeys) =>
+        key != RemoveKey.VirtualKey && key != SwapKey.VirtualKey &&
+        key != SwitchKey.VirtualKey && key != ToggleExplorerKey.VirtualKey &&
+        key != MuteAllKey.VirtualKey && !additionalKeys.Contains(key);
+
+    private ShortcutKey FirstAvailable(string candidates, ReadOnlySpan<int> additionalKeys)
+    {
+        foreach (var key in candidates)
+        {
+            if (IsAvailable(key, additionalKeys)) return ShortcutKey.Create(key, key.ToString());
+        }
+
+        // A zero key triggers the existing invalid-permutation fallback during normalization.
+        return ShortcutKey.Create(0, "");
     }
 
     /// <summary>지정한 동작에 매핑된 키를 돌려준다.</summary>

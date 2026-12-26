@@ -10,19 +10,20 @@
     <Style x:Key="Slider.TrackButton" TargetType="RepeatButton">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RepeatButton">
-                    <!-- Keep the entire track clickable around the thin visible rail. -->
+                    <!-- Keep the entire track clickable around the slim visible rail. -->
                     <Grid Background="{StaticResource Brush.Surface.Transparent}">
-                        <Border x:Name="Rail" Height="{StaticResource Space.4}"
+                        <Border x:Name="Rail" Height="3"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="{StaticResource Radius.Small}" />
+                                CornerRadius="1.5" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=Slider}}" Value="Vertical">
                             <Setter TargetName="Rail" Property="Height" Value="Auto" />
-                            <Setter TargetName="Rail" Property="Width" Value="{StaticResource Space.4}" />
+                            <Setter TargetName="Rail" Property="Width" Value="3" />
                         </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -31,26 +32,27 @@
     </Style>
 
     <Style x:Key="Slider.Thumb" TargetType="Thumb">
-        <Setter Property="Width" Value="{StaticResource Space.16}" />
-        <Setter Property="Height" Value="{StaticResource Space.16}" />
+        <Setter Property="Width" Value="{StaticResource Space.12}" />
+        <Setter Property="Height" Value="{StaticResource Space.12}" />
         <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Background" Value="{StaticResource Brush.Text.Primary}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Brush.Action.Primary}" />
-        <Setter Property="BorderThickness" Value="{StaticResource Thickness.Focus}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.Surface.Window}" />
+        <Setter Property="BorderThickness" Value="{StaticResource Thickness.Hairline}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{StaticResource Radius.Pill18}" />
+                            CornerRadius="{StaticResource Radius.Full}" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{StaticResource Brush.Text.Link}" />
-                <Setter Property="BorderBrush" Value="{StaticResource Brush.Action.PrimaryHover}" />
+                <Setter Property="Background" Value="{StaticResource Brush.Text.OnAccent}" />
+                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Selected}" />
             </Trigger>
             <Trigger Property="IsDragging" Value="True">
                 <Setter Property="Background" Value="{StaticResource Brush.Action.PrimaryPressed}" />
@@ -59,6 +61,7 @@
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{StaticResource Brush.Text.Disabled}" />
                 <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Disabled}" />
+                <Setter Property="Cursor" Value="Arrow" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -66,6 +69,7 @@
     <Style x:Key="Slider.Default" TargetType="Slider">
         <Setter Property="Foreground" Value="{StaticResource Brush.Action.Primary}" />
         <Setter Property="Background" Value="{StaticResource Brush.Border.Control}" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Padding" Value="{StaticResource Thickness.4}" />
         <Setter Property="Template">
@@ -92,7 +96,8 @@
                         <Border x:Name="FocusRing" Visibility="Collapsed" IsHitTestVisible="False"
                                 BorderBrush="{StaticResource Brush.Border.Focus}"
                                 BorderThickness="{StaticResource Thickness.Hairline}"
-                                CornerRadius="{StaticResource Radius.Control}" />
+                                CornerRadius="{StaticResource Radius.Control}"
+                                Opacity="0.7" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -109,6 +114,7 @@
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{StaticResource Brush.Text.Disabled}" />
                 <Setter Property="Background" Value="{StaticResource Brush.Border.Disabled}" />
+                <Setter Property="Cursor" Value="Arrow" />
             </Trigger>
         </Style.Triggers>
     </Style>

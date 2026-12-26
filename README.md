@@ -206,13 +206,13 @@ dotnet run --project src\StreamOrchestra.Tools -- <command>
 | 명령 | 설명 |
 | --- | --- |
 | `status` | 현재 권장 사항, 다음 작업, 계획 게이트 감사 요약, Phase 0 성공 게이트 상태 출력 |
-| `preflight` | 데이터/결과 경로, A–E 프로필 폴더, WebView2 런타임 가용성, 3/8/9/12/16 재생 레이아웃 점검 |
+| `preflight` | 데이터/결과 경로, A–E 프로필 폴더, WebView2 런타임 가용성, 재생 테스트용 레이아웃 점검 |
 | `checklist` | 순서가 정해진 수동 SOOP 검증 흐름과 현재 증거 상태, 남은 게이트 출력 |
 | `audit` | 남은 Phase 0 게이트와 누락 증거에 대한 `record` 예시 출력 (`--output`으로 저장) |
 | `verify` | 모든 Phase 0 게이트 통과 시에만 종료 코드 `0`, 아니면 미완 게이트 상세 출력 |
 | `record` | WPF 앱 없이 수동 검증 결과 기록 (`--dry-run`으로 저장 없이 미리보기) |
 | `history` | 저장된 검증 결과와 결정 스냅샷 목록 |
-| `scenarios` | 명명된 재생/단독 그룹 시나리오 목록 |
+| `scenarios` | 3·8·9·12·16개 동시 재생 시나리오와 단독 그룹 시나리오 목록 출력 |
 | `report` | 진단 JSON 리포트 출력 |
 | `handoff` | preflight·checklist·audit·verification·history·진단 리포트·정규화 결과·매니페스트를 한 폴더에 묶어 핸드오프 번들 생성 |
 | `validate-handoff` | 핸드오프 번들의 무결성(매니페스트·해시·경로·아티팩트 일관성) 검증 |
@@ -232,10 +232,11 @@ dotnet run --project src\StreamOrchestra.Tools -- record `
   --scenario-name "Groups A/B/C, 9-slot success threshold" --notes "manual SOOP test"
 ```
 
-- `success`는 9/12/16 재생 시나리오와 `--account`, `--profile-groups`, `--restart`, `--resources`, `--cpu-percent`, `--gpu-percent`, `--memory-mb`를 모두 요구합니다. 그 외에는 `partial` 또는 `failure`로 기록하세요.
+- `--count`에는 1~16을 지정할 수 있습니다. 표준 동시 재생 시나리오는 3·8·9·12·16개이며, `--scenario`를 생략하면 재생 수에 따라 시나리오가 자동으로 정해집니다.
+- 단독 그룹을 검증할 때는 `--group`에 A~E 중 하나를 지정합니다. 이때 `--count`는 1~3이며 기본값은 3입니다.
+- `success`는 9·12·16개 동시 재생 시나리오에서만 사용할 수 있습니다. `--account`, `--account-label`, `--profile-groups`, `--restart`, `--resources`, `--cpu-percent`, `--gpu-percent`, `--memory-mb`가 모두 필요합니다. 그 외에는 `partial` 또는 `failure`로 기록하세요.
 - `--account` 증거(계정 라벨·재시작)는 검증된 프로필 그룹과 라벨이 함께 있을 때만 저장됩니다. A–E 전체 검증에는 동일한 비민감 계정 라벨 하나가 공유되어야 합니다.
 - `failure` 기록에는 재시작·리소스 OK 증거를 포함할 수 없으며, 정규화 시 손으로 편집된 모순 플래그는 정리됩니다.
-- `--scenario`를 생략하면 `--count`(3/8/9/12/16)로 WPF 앱과 동일한 재생 시나리오 이름을 유도합니다. 단독 프로필 그룹 증거는 `--group A`–`E`로 기록합니다.
 
 > 이 검증은 DRM·인증·플랫폼 보안 통제를 우회하지 않습니다. 일반적인 다중 브라우저 방식 시청을 분리된 WebView2 사용자 데이터 폴더 안에서 재현할 뿐입니다.
 
@@ -258,8 +259,8 @@ Chromium 호환 외부 브라우저를 `%LOCALAPPDATA%\StreamOrchestra\Data\exte
 1. 앱을 실행합니다.
 2. 그룹 A에서 SOOP에 로그인합니다.
 3. 앱을 닫았다 다시 열어 그룹 A 세션이 유지되는지 확인합니다.
-4. 그룹 B·C·D에 대해 반복합니다.
-5. 4·8·9·12·16개 동시 재생 수를 테스트합니다.
+4. 그룹 B·C·D·E에서도 같은 계정으로 로그인하고 재시작 후 세션이 유지되는지 확인합니다.
+5. 3·8·9·12·16개 동시 재생을 순서대로 테스트합니다. 첫 테스트에서는 그룹 A의 1~3번 화면만 사용합니다.
 6. 계정 라벨, CPU·GPU·메모리 사용량, SOOP이 9개 이상 동시 재생을 허용하는지 기록합니다.
 
 별도의 수기 문서를 유지하는 대신 `preflight`·`checklist`·`audit`·`verify`·`handoff` 명령으로 저장된 증거에서 현재 검증 자료를 생성하세요.

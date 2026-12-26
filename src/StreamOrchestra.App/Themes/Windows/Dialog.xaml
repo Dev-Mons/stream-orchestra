@@ -4,13 +4,13 @@
         <Setter Property="Background" Value="{DynamicResource Brush.Surface.Dialog}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
-        <Setter Property="Padding" Value="24,20" />
+        <Setter Property="Padding" Value="20,16" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
     <Style x:Key="Dialog.FooterBorder" TargetType="Border" BasedOn="{StaticResource Dialog.HeaderBorder}">
         <Setter Property="BorderThickness" Value="0,1,0,0" />
-        <Setter Property="Padding" Value="24,16" />
+        <Setter Property="Padding" Value="20,14" />
     </Style>
 
     <Style x:Key="Dialog.TitleText" TargetType="TextBlock">
@@ -23,10 +23,16 @@
 
     <Style x:Key="Dialog.SubtitleText" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Default}" />
-        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.BodyCompact}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+        <Setter Property="LineHeight" Value="{DynamicResource Font.LineHeight.Body}" />
         <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="Margin" Value="0,8,0,0" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+
+    <Style x:Key="Text.Numeric" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Default}" />
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     </Style>
 
     <Style x:Key="Dialog.FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Dialog.TitleText}">
@@ -41,6 +47,7 @@
 
     <Style x:Key="Dialog.HelperText" TargetType="TextBlock" BasedOn="{StaticResource Dialog.SubtitleText}">
         <Setter Property="FontSize" Value="{DynamicResource Font.Size.Caption}" />
+        <Setter Property="LineHeight" Value="{DynamicResource Font.LineHeight.Caption}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}" />
         <Setter Property="Margin" Value="0,4,0,0" />
     </Style>

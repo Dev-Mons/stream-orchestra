@@ -1,0 +1,53 @@
+<Window x:Class="StreamOrchestra.App.Views.DarkMessageDialog"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
+        infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Brush.Surface.Dialog}"
+        Foreground="{DynamicResource Brush.Text.Primary}"
+        FontFamily="{DynamicResource Font.Family.Default}"
+        FontSize="{DynamicResource Font.Size.Body}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <infra:SharedThemeDictionary />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Dialog.FooterBorder}">
+            <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" />
+        </Border>
+        <Grid Margin="20,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Grid.Column="0" Width="32" Height="32" CornerRadius="{StaticResource Radius.Full}"
+                    Background="{StaticResource Brush.Surface.Card}" BorderBrush="{StaticResource Brush.Border.Subtle}"
+                    BorderThickness="1" VerticalAlignment="Top" Margin="0,0,14,0">
+                <TextBlock x:Name="Symbol" FontFamily="{StaticResource Font.Family.Symbols.Mdl2}"
+                           FontSize="{StaticResource Font.Size.Subtitle}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" />
+            </Border>
+            <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Dialog.SectionTitle}"
+                       VerticalAlignment="Center" Margin="0,4,0,8"
+                       Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" />
+            <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="MessageScroll" Style="{StaticResource ScrollViewer.Dark}"
+                          MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+                <TextBlock x:Name="MessageText" TextWrapping="Wrap" Margin="0,0,8,0"
+                           LineHeight="20"
+                           Foreground="{StaticResource Brush.Text.Secondary}" />
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

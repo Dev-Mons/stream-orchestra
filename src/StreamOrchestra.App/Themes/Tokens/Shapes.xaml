@@ -5,6 +5,7 @@
     <CornerRadius x:Key="Radius.Control">6</CornerRadius>
     <CornerRadius x:Key="Radius.Card">8</CornerRadius>
     <CornerRadius x:Key="Radius.Large">12</CornerRadius>
+    <CornerRadius x:Key="Radius.Full">999</CornerRadius>
 
     <!-- Pill suffixes describe the element height in DIPs. -->
     <CornerRadius x:Key="Radius.Pill18">9</CornerRadius>

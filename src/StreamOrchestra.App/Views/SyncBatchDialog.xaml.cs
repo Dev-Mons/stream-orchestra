@@ -31,14 +31,16 @@ public partial class SyncBatchDialog : Window
         Automatic.IsChecked = _originalReference is null;
         var checkStyle = (Style)FindResource("CheckBox.Compact");
         var radioStyle = (Style)FindResource("RadioButton.Compact");
-        var cardStyle = (Style)FindResource("Card.Surface");
         var detailStyle = (Style)FindResource("Dialog.HelperText");
         var secondary = (Brush)FindResource("Brush.Text.Secondary");
-        var padding = (Thickness)FindResource("Thickness.12");
-        foreach (var slot in readSlots().OrderByDescending(slot => slot.VisibleSoop).ThenBy(slot => slot.SlotId))
+        var disabled = (Brush)FindResource("Brush.Text.Disabled");
+        var subtleBorder = (Brush)FindResource("Brush.Border.Subtle");
+        var slots = readSlots().OrderByDescending(slot => slot.VisibleSoop).ThenBy(slot => slot.SlotId).ToList();
+        var visibleEntries = slots.Where(slot => slot.IsVisible || coordinator.ContainsMember(slot.SlotId)).ToList();
+        for (var i = 0; i < visibleEntries.Count; i++)
         {
+            var slot = visibleEntries[i];
             var member = coordinator.ContainsMember(slot.SlotId);
-            if (!slot.IsVisible && !member) continue;
 
             var eligible = slot.VisibleSoop;
             var category = !slot.IsVisible ? "화면 밖" : eligible ? "SOOP" :
@@ -71,22 +73,28 @@ public partial class SyncBatchDialog : Window
             header.Children.Add(pin);
             var label = new TextBlock
             {
-                Text = status, Foreground = secondary,
-                Margin = new Thickness(8, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center
+                Text = status,
+                Foreground = eligible || member ? secondary : disabled,
+                FontSize = (double)FindResource("Font.Size.Caption"),
+                Margin = new Thickness(8, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Center
             };
             DockPanel.SetDock(label, Dock.Right);
             header.Children.Add(label);
             header.Children.Add(included);
             var detail = new TextBlock
             {
-                Style = detailStyle, Margin = new Thickness(20, 4, 0, 0)
+                Style = detailStyle, Margin = new Thickness(22, 4, 0, 0)
             };
             var panel = new StackPanel();
             panel.Children.Add(header);
             if (member || eligible) panel.Children.Add(detail);
             Rows.Children.Add(new Border
             {
-                Style = cardStyle, Child = panel, Padding = padding, Margin = new Thickness(0, 0, 8, 8)
+                Child = panel,
+                Padding = new Thickness(14, 10, 14, 10),
+                BorderBrush = subtleBorder,
+                BorderThickness = i < visibleEntries.Count - 1 ? new Thickness(0, 0, 0, 1) : new Thickness(0)
             });
             _rows.Add(new Row(slot, included, pin, detail));
         }
@@ -132,7 +140,7 @@ public partial class SyncBatchDialog : Window
         if (_rows.Any(row => !current.TryGetValue(row.Slot.SlotId, out var slot) ||
                             row.Slot.VisibleSoop != slot.VisibleSoop || row.Slot.StreamKey != slot.StreamKey))
         {
-            MessageBox.Show(this, "방송 목록이 바뀌었습니다. 창을 다시 열어 선택해 주세요.", Title);
+            DarkMessageDialog.Show(this, "방송 목록이 바뀌었습니다. 창을 다시 열어 선택해 주세요.", Title);
             DialogResult = false;
             return;
         }

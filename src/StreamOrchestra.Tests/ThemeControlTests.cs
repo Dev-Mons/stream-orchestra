@@ -135,7 +135,7 @@ public sealed class ThemeControlTests
             button.Background = Brushes.Red;
             Assert.Same(Brushes.Red, border.Background);
             button.IsEnabled = false;
-            Assert.Equal("#FF1B2532", Assert.IsType<SolidColorBrush>(border.Background).Color.ToString());
+            Assert.Equal("#FF151518", Assert.IsType<SolidColorBrush>(border.Background).Color.ToString());
             button.IsEnabled = true;
             Assert.Same(Brushes.Red, border.Background);
             return Task.CompletedTask;

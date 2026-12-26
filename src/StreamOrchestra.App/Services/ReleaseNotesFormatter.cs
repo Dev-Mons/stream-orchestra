@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace StreamOrchestra.App.Services;
 
-// 업데이트 안내 창(MessageBox)은 마크다운을 그리지 못하므로, 릴리스 노트를 읽기 쉬운 일반 텍스트로 바꾼다.
+// 업데이트 안내 창은 마크다운을 그리지 못하므로, 릴리스 노트를 읽기 쉬운 일반 텍스트로 바꾼다.
 public static partial class ReleaseNotesFormatter
 {
     public const int DefaultMaxLines = 15;

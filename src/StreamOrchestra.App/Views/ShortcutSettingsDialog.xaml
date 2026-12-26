@@ -3,8 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
         infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         Title="단축키 설정"
-        Height="518" Width="360"
+        Width="380"
+        SizeToContent="Height"
         ResizeMode="NoResize"
         PreviewKeyDown="Window_PreviewKeyDown"
         WindowStartupLocation="CenterOwner"
@@ -19,83 +22,84 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="{StaticResource Thickness.16}">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="0" Grid.ColumnSpan="2"
-                   Style="{StaticResource Dialog.SubtitleText}" Margin="0,0,0,12"
-                   Text="버튼을 누른 뒤 원하는 키를 누르면 바로 저장됩니다. ESC를 누르면 변경을 취소합니다." />
+        <Border Style="{StaticResource Dialog.HeaderBorder}">
+            <StackPanel>
+                <TextBlock Text="단축키 설정" Style="{StaticResource Dialog.TitleText}" />
+                <TextBlock Style="{StaticResource Dialog.SubtitleText}"
+                           Text="항목을 누른 뒤 새 키를 입력하면 저장됩니다 · ESC 취소" />
+            </StackPanel>
+        </Border>
 
-        <TextBlock Grid.Row="1" Text="화면 제거"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="RemoveKeyButton" Grid.Row="1" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="Remove" Click="KeyButton_Click" />
+        <Grid Grid.Row="1" Margin="20,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="2" Text="화면 교체"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="SwapKeyButton" Grid.Row="2" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="Swap" Click="KeyButton_Click" />
+            <TextBlock Grid.Row="0" Text="화면 제거" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="RemoveKeyButton" Grid.Row="0" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="Remove" Click="KeyButton_Click" />
 
-        <TextBlock Grid.Row="3" Text="레이아웃 전환"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="SwitchKeyButton" Grid.Row="3" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="Switch" Click="KeyButton_Click" />
+            <TextBlock Grid.Row="1" Text="화면 교체" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="SwapKeyButton" Grid.Row="1" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="Swap" Click="KeyButton_Click" />
 
-        <TextBlock Grid.Row="4" Text="사이드바 열기/닫기"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="SidebarKeyButton" Grid.Row="4" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="ToggleExplorer" Click="KeyButton_Click" />
+            <TextBlock Grid.Row="2" Text="레이아웃 전환" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="SwitchKeyButton" Grid.Row="2" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="Switch" Click="KeyButton_Click" />
 
-        <TextBlock Grid.Row="5" Text="전체 음소거"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="MuteAllKeyButton" Grid.Row="5" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="MuteAll" Click="KeyButton_Click" />
+            <TextBlock Grid.Row="3" Text="사이드바 열기/닫기" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="SidebarKeyButton" Grid.Row="3" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="ToggleExplorer" Click="KeyButton_Click" />
 
-        <TextBlock Grid.Row="6" Text="싱크 편집 모드"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="SyncModeKeyButton" Grid.Row="6" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="SyncMode" Click="KeyButton_Click" />
+            <TextBlock Grid.Row="4" Text="전체 음소거" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="MuteAllKeyButton" Grid.Row="4" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="MuteAll" Click="KeyButton_Click" />
 
-        <TextBlock Grid.Row="7" Text="집중 보기"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="FocusViewKeyButton" Grid.Row="7" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="FocusView" Click="KeyButton_Click" />
+            <TextBlock Grid.Row="5" Text="싱크 편집 모드" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="SyncModeKeyButton" Grid.Row="5" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="SyncMode" Click="KeyButton_Click" />
 
-        <TextBlock Grid.Row="8" Text="녹화 하이라이트"
-                   VerticalAlignment="Center" Margin="0,0,0,8" />
-        <Button x:Name="HighlightKeyButton" Grid.Row="8" Grid.Column="1"
-                Style="{StaticResource Button.KeyCapture}" Margin="0,0,0,8"
-                Tag="Highlight" Click="KeyButton_Click" />
+            <TextBlock Grid.Row="6" Text="집중 보기" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="FocusViewKeyButton" Grid.Row="6" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="FocusView" Click="KeyButton_Click" />
 
-        <TextBlock x:Name="StatusTextBlock" Grid.Row="9" Grid.ColumnSpan="2"
-                   Style="{StaticResource Dialog.StatusText}" VerticalAlignment="Top" />
+            <TextBlock Grid.Row="7" Text="녹화 하이라이트" VerticalAlignment="Center" Margin="0,5" />
+            <Button x:Name="HighlightKeyButton" Grid.Row="7" Grid.Column="1"
+                    Style="{StaticResource Button.KeyCapture}" Margin="0,4"
+                    Tag="Highlight" Click="KeyButton_Click" />
 
-        <Border Grid.Row="10" Grid.ColumnSpan="2"
-                Style="{StaticResource Dialog.FooterBorder}" Padding="0,12,0,0">
-            <Button Content="닫기" MinWidth="72" HorizontalAlignment="Right"
+            <TextBlock x:Name="StatusTextBlock" Grid.Row="8" Grid.ColumnSpan="2"
+                       Style="{StaticResource Dialog.HelperText}" Margin="0,8,0,0" />
+        </Grid>
+
+        <Border Grid.Row="2" Style="{StaticResource Dialog.FooterBorder}">
+            <Button Content="닫기" MinWidth="76" HorizontalAlignment="Right"
                     Style="{StaticResource Button.Default}" Click="CloseButton_Click" />
         </Border>
     </Grid>

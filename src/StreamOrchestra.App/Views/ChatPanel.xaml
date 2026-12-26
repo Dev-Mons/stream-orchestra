@@ -12,12 +12,13 @@
             <ResourceDictionary.MergedDictionaries>
                 <infra:SharedThemeDictionary />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="ChatMode" TargetType="Button" BasedOn="{StaticResource Button.Compact}">
-                <Setter Property="Background" Value="{StaticResource Brush.Surface.Control}" />
+            <Style x:Key="ChatMode" TargetType="Button" BasedOn="{StaticResource Button.Ghost.Compact}">
+                <Setter Property="Foreground" Value="{StaticResource Brush.Text.Muted}" />
             </Style>
             <Style x:Key="ChatMode.Selected" TargetType="Button" BasedOn="{StaticResource ChatMode}">
                 <Setter Property="Background" Value="{StaticResource Brush.Surface.Selected}" />
-                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Selected}" />
+                <Setter Property="Foreground" Value="{StaticResource Brush.Text.Primary}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
                         <Setter Property="Background" Value="{StaticResource Brush.Surface.SelectedHover}" />
@@ -26,24 +27,36 @@
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Margin="0,8,4,4">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <WrapPanel>
-            <TextBlock Text="채팅" FontSize="{StaticResource Font.Size.Subtitle}" FontWeight="SemiBold"
-                       Margin="4,0,8,0" VerticalAlignment="Center" />
-            <Button x:Name="Follow" Content="선택 따라가기" Style="{StaticResource ChatMode.Selected}"
-                    Margin="{StaticResource Thickness.2}" Click="Follow_Click" ToolTip="선택한 방송의 채팅을 자동으로 표시" />
-            <Button x:Name="Pin" Content="현재 고정" Style="{StaticResource ChatMode}"
-                    Margin="{StaticResource Thickness.2}" Click="Pin_Click" ToolTip="다른 방송을 선택해도 현재 채팅 유지" />
-            <Button x:Name="ClosePanel" Content="닫기" Style="{StaticResource Button.Compact}"
-                    Margin="{StaticResource Thickness.2}" AutomationProperties.Name="채팅 패널 닫기" Click="ClosePanel_Click" />
-        </WrapPanel>
-        <ListBox x:Name="Tabs" Grid.Row="1" Margin="0,8" Style="{StaticResource ListBox.Surface}"
-                 Background="{StaticResource Brush.Surface.Transparent}" BorderThickness="{StaticResource Thickness.0}"
+        <Border BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="0,0,0,1" Padding="10,6">
+            <DockPanel LastChildFill="True">
+                <Button x:Name="ClosePanel" DockPanel.Dock="Right" Style="{StaticResource Button.Icon.Toolbar}"
+                        ToolTip="채팅 패널 닫기" AutomationProperties.Name="채팅 패널 닫기" Click="ClosePanel_Click">
+                    <Path Data="{StaticResource Icon.Close}" Width="12" Height="12" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Button>
+                <Border DockPanel.Dock="Right" Background="{StaticResource Brush.Surface.Input}"
+                        BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="1"
+                        CornerRadius="{StaticResource Radius.Control}" Padding="2" Margin="0,0,6,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="Follow" Content="선택 따라가기" Style="{StaticResource ChatMode.Selected}"
+                                Click="Follow_Click" ToolTip="선택한 방송의 채팅을 자동으로 표시" />
+                        <Button x:Name="Pin" Content="현재 고정" Style="{StaticResource ChatMode}"
+                                Click="Pin_Click" ToolTip="다른 방송을 선택해도 현재 채팅 유지" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="채팅" FontSize="{StaticResource Font.Size.Caption}" FontWeight="SemiBold"
+                           Foreground="{StaticResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+        <ListBox x:Name="Tabs" Grid.Row="1" Margin="8,6" Style="{StaticResource ListBox.Surface}"
+                 Padding="0" Background="{StaticResource Brush.Surface.Transparent}" BorderThickness="{StaticResource Thickness.0}"
                  AutomationProperties.Name="방송별 채팅" SelectionChanged="Tabs_SelectionChanged" IsTextSearchEnabled="False"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
             <ListBox.ItemsPanel>
@@ -57,20 +70,22 @@
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Label}" FontSize="{StaticResource Font.Size.Caption}" TextTrimming="CharacterEllipsis" />
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
         <Grid x:Name="Pages" Grid.Row="2" />
-        <Border x:Name="Notice" Grid.Row="2" Style="{StaticResource Dialog.EmptyStateContainer}"
-                Margin="{StaticResource Thickness.12}" VerticalAlignment="Center">
+        <Border x:Name="Notice" Grid.Row="2"
+                Background="{StaticResource Brush.Surface.Transparent}"
+                Padding="20" VerticalAlignment="Center">
             <StackPanel>
-                <TextBlock x:Name="Message" Style="{StaticResource Dialog.StatusText}" TextAlignment="Center" />
+                <TextBlock x:Name="Message" Style="{StaticResource Dialog.StatusText}"
+                           Foreground="{StaticResource Brush.Text.Muted}" TextAlignment="Center" />
                 <WrapPanel HorizontalAlignment="Center">
                     <Button x:Name="Retry" Content="다시 시도" Style="{StaticResource Button.Compact}"
-                            Margin="2,12,2,0" Click="Retry_Click" />
-                    <Button x:Name="Copy" Content="방송 주소 복사" Style="{StaticResource Button.Compact}"
-                            Margin="2,12,2,0" Click="Copy_Click" />
+                            Margin="3,12,3,0" Click="Retry_Click" />
+                    <Button x:Name="Copy" Content="방송 주소 복사" Style="{StaticResource Button.Ghost.Compact}"
+                            Margin="3,12,3,0" Click="Copy_Click" />
                 </WrapPanel>
             </StackPanel>
         </Border>

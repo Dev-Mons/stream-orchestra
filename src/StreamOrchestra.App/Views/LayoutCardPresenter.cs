@@ -66,11 +66,25 @@ public sealed class LayoutCardPresenter
 
         _title = new TextBlock
         {
-            Foreground = (Brush)_theme["Brush.Text.Secondary"],
+            Foreground = (Brush)_theme["Brush.Text.Primary"],
             FontSize = (double)_theme["Font.Size.Caption"],
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(4, 0, 0, 6)
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 8, 0)
         };
+
+        var closeButton = new Button
+        {
+            Style = (Style)_theme["Button.Ghost.Compact"],
+            Content = "닫기 (Esc)",
+            ToolTip = "레이아웃 선택 닫기 (Esc)"
+        };
+        closeButton.Click += (_, _) => CardChosen?.Invoke(null, null);
+
+        var headerRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(closeButton, Dock.Right);
+        headerRow.Children.Add(closeButton);
+        headerRow.Children.Add(_title);
 
         _cardScroller = new ScrollViewer
         {
@@ -80,14 +94,14 @@ public sealed class LayoutCardPresenter
             Content = _cardPanel
         };
 
-        var contentPanel = new Grid { Margin = new Thickness(10, 8, 10, 10) };
+        var contentPanel = new Grid { Margin = new Thickness(14, 10, 14, 12) };
         contentPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         contentPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         contentPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Grid.SetRow(_title, 0);
+        Grid.SetRow(headerRow, 0);
         Grid.SetRow(_emptyMessage, 1);
         Grid.SetRow(_cardScroller, 2);
-        contentPanel.Children.Add(_title);
+        contentPanel.Children.Add(headerRow);
         contentPanel.Children.Add(_emptyMessage);
         contentPanel.Children.Add(_cardScroller);
 
@@ -133,11 +147,11 @@ public sealed class LayoutCardPresenter
 
         _title.Text = mode switch
         {
-            LayoutCardMode.Remove => "삭제 후 전환할 레이아웃을 선택하세요. ('아무것도 안 함'을 누르면 취소)",
+            LayoutCardMode.Remove => "삭제 후 전환할 레이아웃을 선택하세요",
             LayoutCardMode.Switch => string.IsNullOrWhiteSpace(preferredStreamName)
-                ? "원하는 레이아웃을 바로 선택하세요. 화면을 줄이면 앞쪽 방송부터 유지됩니다. (ESC: 취소)"
-                : $"원하는 레이아웃을 바로 선택하세요. 화면을 줄이면 '{preferredStreamName}' 방송을 우선 유지합니다. (ESC: 취소)",
-            _ => "채널을 카드 위에 드롭하면 레이아웃이 전환됩니다."
+                ? "레이아웃 선택 · 화면 축소 시 앞쪽 방송부터 유지"
+                : $"레이아웃 선택 · 축소 시 '{preferredStreamName}' 우선 유지",
+            _ => "채널을 카드 위에 드롭하여 레이아웃 전환"
         };
 
         ConfigureCardLayout(mode);
@@ -209,23 +223,15 @@ public sealed class LayoutCardPresenter
         string? selectedLayoutId,
         int? currentPlayingCount)
     {
-        var cancelRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        cancelRow.Children.Add(CreateCancelCard());
-        _cardPanel.Children.Add(cancelRow);
-
         foreach (var group in candidates.GroupBy(template => template.Slots.Count))
         {
             var section = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             section.Children.Add(new TextBlock
             {
-                Text = $"{group.Key}화면 레이아웃",
-                Foreground = (Brush)_theme["Brush.Text.Primary"],
+                Text = $"{group.Key}화면",
+                Foreground = (Brush)_theme["Brush.Text.Secondary"],
                 FontSize = (double)_theme["Font.Size.Caption"],
-                FontWeight = FontWeights.Bold,
+                FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(4, 0, 0, 6)
             });
 
@@ -284,14 +290,6 @@ public sealed class LayoutCardPresenter
     {
         var content = new StackPanel { Width = 150 };
 
-        content.Children.Add(new TextBlock
-        {
-            Text = "미리보기",
-            Foreground = (Brush)_theme["Brush.Text.Secondary"],
-            FontSize = (double)_theme["Font.Size.Caption"],
-            Margin = new Thickness(0, 0, 0, 3)
-        });
-
         content.Children.Add(LayoutPreviewBuilder.Build(template, 150, 84, showSlotNumbers: true));
 
         content.Children.Add(new TextBlock
@@ -301,19 +299,23 @@ public sealed class LayoutCardPresenter
             FontSize = (double)_theme["Font.Size.Caption"],
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 6, 0, 0)
+            Margin = new Thickness(0, 8, 0, 0)
         });
 
         var displayedSlotCount = currentPlayingCount is null
             ? template.EffectiveSlotCount
             : template.Slots.Count;
-        content.Children.Add(new TextBlock
+
+        if (currentPlayingCount is null)
         {
-            Text = $"슬롯 {displayedSlotCount}개",
-            Foreground = (Brush)_theme["Brush.Text.Secondary"],
-            FontSize = (double)_theme["Font.Size.Caption"],
-            Margin = new Thickness(0, 2, 0, 0)
-        });
+            content.Children.Add(new TextBlock
+            {
+                Text = $"슬롯 {displayedSlotCount}개",
+                Foreground = (Brush)_theme["Brush.Text.Muted"],
+                FontSize = (double)_theme["Font.Size.Micro"],
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+        }
 
         if (currentPlayingCount is { } playingCount)
         {
@@ -322,13 +324,13 @@ public sealed class LayoutCardPresenter
                 ? $"방송 {playingCount - targetCount}개 종료"
                 : playingCount < targetCount
                     ? $"빈 화면 {targetCount - playingCount}개 추가"
-                    : "모든 방송 유지";
+                    : "현재 방송 유지";
             content.Children.Add(new TextBlock
             {
                 Text = differenceText,
-                Foreground = (Brush)_theme[playingCount > targetCount ? "Brush.Text.Warning" : "Brush.Text.Secondary"],
-                FontSize = (double)_theme["Font.Size.Caption"],
-                Margin = new Thickness(0, 3, 0, 0)
+                Foreground = (Brush)_theme[playingCount > targetCount ? "Brush.Text.Warning" : "Brush.Text.Muted"],
+                FontSize = (double)_theme["Font.Size.Micro"],
+                Margin = new Thickness(0, 2, 0, 0)
             });
         }
 
@@ -354,7 +356,8 @@ public sealed class LayoutCardPresenter
 
         if (tag is null)
         {
-            surface.SetResourceReference(Border.BackgroundProperty, "Brush.Surface.CalloutDanger");
+            surface.SetResourceReference(Border.BackgroundProperty, "Brush.Surface.Panel");
+            surface.SetResourceReference(Border.BorderBrushProperty, "Brush.Border.Control");
         }
 
         var card = new Button

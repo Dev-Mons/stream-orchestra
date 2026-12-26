@@ -6,6 +6,23 @@ namespace StreamOrchestra.Tests;
 public sealed class MainWindowLayoutTests
 {
     [Fact]
+    public void StatusToastWrapsInNonInteractivePopupOverMainContent()
+    {
+        var document = LoadMainWindowDocument();
+        var toast = FindElementByName(document, "StatusToast");
+        Assert.Equal("Popup", toast.Name.LocalName);
+        Assert.Equal("{Binding ElementName=MainContentGrid}", GetAttribute(toast, "PlacementTarget"));
+        Assert.Equal("True", GetAttribute(toast, "AllowsTransparency"));
+        Assert.Equal("True", GetAttribute(toast, "StaysOpen"));
+        Assert.Equal("False", GetAttribute(toast, "IsHitTestVisible"));
+        Assert.Equal("False", GetAttribute(toast, "Focusable"));
+        var text = FindElementByName(document, "StatusTextBlock");
+        Assert.Contains(toast, text.Ancestors());
+        Assert.Equal("Wrap", GetAttribute(text, "TextWrapping"));
+        Assert.Null(GetAttribute(text, "TextTrimming"));
+    }
+
+    [Fact]
     public void Readme_ListsEveryConfigurableShortcutWithItsDefaultKeyAndDialogLabel()
     {
         var app = Path.GetDirectoryName(GetMainWindowCodeBehindPath())!;
@@ -202,7 +219,7 @@ public sealed class MainWindowLayoutTests
         Assert.Equal("True", GetAttribute(slotsGrid, "AllowDrop"));
         Assert.Equal("SlotsGrid_DragOver", GetAttribute(slotsGrid, "DragOver"));
         Assert.Equal("SlotsGrid_Drop", GetAttribute(slotsGrid, "Drop"));
-        Assert.Equal("#05070A", GetAttribute(slotsGrid, "Background"));
+        Assert.Equal("{StaticResource Brush.Surface.Video}", GetAttribute(slotsGrid, "Background"));
         Assert.Contains("TryGetDropTargetSlot", codeBehind);
         Assert.Contains("LoadDroppedStreamIntoSlotAsync", codeBehind);
         Assert.Contains("StreamDropDataReader.TryGetDroppedStream", codeBehind);
@@ -405,6 +422,7 @@ public sealed class MainWindowLayoutTests
         Assert.Contains(settingsMenu.Descendants(), element => element == cacheCleanupItem);
         Assert.Contains("new BrowserDataClearOptions(ClearSiteData: false, ClearCache: true)", handler);
         Assert.Contains("MessageBoxButton.YesNo", handler);
+        Assert.Contains("MessageBoxResult.No", handler);
         Assert.Contains("_browserCacheUsageService.GetCacheSizeBytes", codeBehind);
     }
 
@@ -529,11 +547,11 @@ public sealed class MainWindowLayoutTests
         var codeBehind = File.ReadAllText(GetMainWindowCodeBehindPath());
         var promptStart = codeBehind.IndexOf("private async Task PromptForUpdateAsync(AvailableUpdate update)", StringComparison.Ordinal);
         Assert.True(promptStart >= 0);
-        var promptEnd = codeBehind.IndexOf("MessageBox.Show(", promptStart, StringComparison.Ordinal);
+        var promptEnd = codeBehind.IndexOf("DarkMessageDialog.Show(", promptStart, StringComparison.Ordinal);
         Assert.True(promptEnd > promptStart);
         var prompt = codeBehind[promptStart..promptEnd];
 
-        // MessageBox는 마크다운을 그리지 못하므로 일반 텍스트로 바꿔 넣고, 내역이 없으면 칸을 생략한다.
+        // 메시지 창은 마크다운을 그리지 못하므로 일반 텍스트로 바꿔 넣고, 내역이 없으면 칸을 생략한다.
         Assert.Contains("ReleaseNotesFormatter.ToPlainText(update.ReleaseNotes)", prompt);
         Assert.Contains("releaseNotes is null ? \"\" : $\"변경 내역:\\n{releaseNotes}\\n\\n\"", prompt);
         Assert.True(

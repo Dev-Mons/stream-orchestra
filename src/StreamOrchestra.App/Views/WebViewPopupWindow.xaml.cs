@@ -11,6 +11,7 @@ public partial class WebViewPopupWindow : Window
     public WebViewPopupWindow()
     {
         InitializeComponent();
+        Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 15, 15, 17);
         Closed += (_, _) => Browser.Dispose();
     }
 
@@ -40,14 +41,7 @@ public partial class WebViewPopupWindow : Window
         {
             popup?.Close();
             var message = $"로그인 팝업을 열지 못했습니다.\n\n{ex.Message}";
-            if (owner is { IsLoaded: true })
-            {
-                MessageBox.Show(owner, message, "로그인 창 오류", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            else
-            {
-                MessageBox.Show(message, "로그인 창 오류", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            DarkMessageDialog.Show(owner, message, "로그인 창 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

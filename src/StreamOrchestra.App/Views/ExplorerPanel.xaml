@@ -28,10 +28,10 @@
 
         <Border x:Name="ExplorerDragSource"
                 Grid.Row="0"
-                Background="{StaticResource Brush.Surface.Card}"
+                Background="{StaticResource Brush.Surface.Panel}"
                 BorderBrush="{StaticResource Brush.Border.Subtle}"
                 BorderThickness="0,0,0,1"
-                Padding="{StaticResource Thickness.8}"
+                Padding="10,7"
                 Cursor="Hand"
                 ToolTip="클릭하여 열 위치 선택 · 우클릭으로 내 채널 관리 · 화면으로 드래그"
                 PreviewMouseLeftButtonDown="ExplorerDragSource_PreviewMouseLeftButtonDown"
@@ -57,15 +57,22 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0"
                            Text="SOOP 탐색"
-                           Foreground="{StaticResource Brush.Text.Primary}"
-                           FontWeight="SemiBold" />
-                <TextBlock Grid.Column="1" Text="화면에 열기…" Foreground="{StaticResource Brush.Text.Link}" />
+                           FontSize="{StaticResource Font.Size.Caption}"
+                           Foreground="{StaticResource Brush.Text.Secondary}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="화면에 열기…"
+                           FontSize="{StaticResource Font.Size.Caption}"
+                           Foreground="{StaticResource Brush.Text.Link}"
+                           VerticalAlignment="Center" />
             </Grid>
         </Border>
 
         <Border Grid.Row="1"
                 Background="{StaticResource Brush.Surface.Panel}"
-                Padding="{StaticResource Thickness.8}">
+                BorderBrush="{StaticResource Brush.Border.Subtle}"
+                BorderThickness="0,0,0,1"
+                Padding="8,6">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -74,34 +81,37 @@
                 <StackPanel Grid.Column="0"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,6,0"
+                    <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,2,0"
                             ToolTip="뒤로"
                             Click="BackButton_Click">
                         <Image Source="/Assets/arrow-back.png"
-                               Width="18"
-                               Height="18"
+                               Width="15"
+                               Height="15"
+                               Opacity="0.85"
                                Stretch="Uniform" />
                     </Button>
-                    <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,6,0"
+                    <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,2,0"
                             ToolTip="이동"
                             Click="GoButton_Click">
                         <Image Source="/Assets/arrow-forward.png"
-                               Width="18"
-                               Height="18"
+                               Width="15"
+                               Height="15"
+                               Opacity="0.85"
                                Stretch="Uniform" />
                     </Button>
                     <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,6,0"
                             ToolTip="새로고침"
                             Click="RefreshButton_Click">
                         <Image Source="/Assets/refresh.png"
-                               Width="18"
-                               Height="18"
+                               Width="15"
+                               Height="15"
+                               Opacity="0.85"
                                Stretch="Uniform" />
                     </Button>
                 </StackPanel>
                 <TextBox x:Name="ExplorerUrlTextBox"
                          Grid.Column="1"
-                         Style="{StaticResource TextBox.Default}"
+                         Style="{StaticResource TextBox.Compact}"
                          Text="https://www.sooplive.co.kr"
                          DataObject.Pasting="ExplorerUrlTextBox_Pasting"
                          KeyDown="ExplorerUrlTextBox_KeyDown" />
@@ -124,6 +134,7 @@
                                HorizontalAlignment="Center"
                                TextAlignment="Center" />
                     <TextBlock x:Name="ProfilePathTextBlock"
+                               Visibility="Collapsed"
                                Foreground="{StaticResource Brush.Text.Muted}"
                                FontSize="{StaticResource Font.Size.Caption}"
                                TextWrapping="Wrap"

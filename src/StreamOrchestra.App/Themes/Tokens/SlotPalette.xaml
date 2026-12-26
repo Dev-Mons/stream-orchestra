@@ -1,21 +1,21 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
-    <!-- One-based slot identifiers follow LayoutPreviewBuilder.SlotColorValues. -->
-    <SolidColorBrush x:Key="Slot.01" Color="#2F80ED" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.02" Color="#EB5757" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.03" Color="#27AE60" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.04" Color="#F2C94C" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.05" Color="#9B51E0" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.06" Color="#56CCF2" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.07" Color="#F2994A" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.08" Color="#6FCF97" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.09" Color="#BB6BD9" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.10" Color="#219653" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.11" Color="#2D9CDB" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.12" Color="#F24E1E" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.13" Color="#BDBDBD" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.14" Color="#00A896" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.15" Color="#FF6B6B" po:Freeze="True" />
-    <SolidColorBrush x:Key="Slot.16" Color="#7B61FF" po:Freeze="True" />
+    <!-- One-based slot identifiers follow LayoutPreviewBuilder.SlotColorValues (desaturated studio palette, WCAG AA >= 5.85:1 vs #09090B). -->
+    <SolidColorBrush x:Key="Slot.01" Color="#7A9EC4" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.02" Color="#C97B7E" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.03" Color="#6FA88B" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.04" Color="#CBB06A" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.05" Color="#9E87C2" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.06" Color="#6AAAB8" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.07" Color="#C9946B" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.08" Color="#89B387" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.09" Color="#B688B0" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.10" Color="#5E997F" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.11" Color="#6E99B8" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.12" Color="#C97F6B" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.13" Color="#9A9AA3" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.14" Color="#5EA39B" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.15" Color="#C48A92" po:Freeze="True" />
+    <SolidColorBrush x:Key="Slot.16" Color="#8A84C4" po:Freeze="True" />
 </ResourceDictionary>

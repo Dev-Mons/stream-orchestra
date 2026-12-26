@@ -3,8 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
         infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         Title="싱크 일괄 관리 및 방송별 상세" WindowStartupLocation="CenterOwner"
-        Width="680" Height="620" MinWidth="480" MinHeight="360"
+        Width="640" MaxHeight="620" MinWidth="480" SizeToContent="Height"
         Background="{DynamicResource Brush.Surface.Dialog}" Foreground="{DynamicResource Brush.Text.Primary}"
         FontFamily="{DynamicResource Font.Family.Default}" FontSize="{DynamicResource Font.Size.Body}">
     <Window.Resources>
@@ -14,38 +16,52 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="{StaticResource Thickness.16}" UseLayoutRounding="True">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel>
-            <DockPanel>
-                <Button DockPanel.Dock="Right" x:Name="ClearVisible" Content="선택 해제" Click="ClearVisible_Click"
-                        Style="{StaticResource Button.Default}" Margin="8,0,0,0" AutomationProperties.Name="보이는 SOOP 방송 선택 해제"/>
-                <Button DockPanel.Dock="Right" x:Name="SelectVisibleButton" Content="전체 선택" Click="SelectVisible_Click"
-                        Style="{StaticResource Button.Default}" Margin="8,0,0,0" AutomationProperties.Name="보이는 SOOP 방송 전체 선택"/>
-                <TextBlock Text="보이는 SOOP 방송" VerticalAlignment="Center" Style="{StaticResource Dialog.TitleText}"/>
+
+        <Border Style="{StaticResource Dialog.HeaderBorder}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="ClearVisible" Content="선택 해제" Click="ClearVisible_Click"
+                            Style="{StaticResource Button.Ghost.Compact}" Margin="4,0,0,0" AutomationProperties.Name="보이는 SOOP 방송 선택 해제"/>
+                    <Button DockPanel.Dock="Right" x:Name="SelectVisibleButton" Content="전체 선택" Click="SelectVisible_Click"
+                            Style="{StaticResource Button.Ghost.Compact}" Margin="8,0,0,0" AutomationProperties.Name="보이는 SOOP 방송 전체 선택"/>
+                    <TextBlock Text="보이는 SOOP 방송" VerticalAlignment="Center" Style="{StaticResource Dialog.TitleText}"/>
+                </DockPanel>
+                <TextBlock Style="{StaticResource Dialog.SubtitleText}"
+                           Text="체크한 방송을 싱크 그룹에 포함합니다."/>
+            </StackPanel>
+        </Border>
+
+        <DockPanel Grid.Row="1" Margin="20,14">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <TextBlock x:Name="ReferenceStatus" DockPanel.Dock="Right" Style="{StaticResource Dialog.HelperText}"
+                           Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Brush.Text.Secondary}"/>
+                <RadioButton x:Name="Automatic" Content="소리 기준 방송 자동 선택" GroupName="Reference"
+                             Style="{StaticResource RadioButton.Compact}" VerticalAlignment="Center"
+                             AutomationProperties.Name="소리 기준 방송 자동 선택"/>
             </DockPanel>
-            <TextBlock Margin="0,8,0,12" Style="{StaticResource Dialog.SubtitleText}"
-                       Text="체크한 방송을 그룹에 포함합니다. 전체 선택과 해제는 화면에 보이는 SOOP 방송에만 적용됩니다."/>
-            <RadioButton x:Name="Automatic" Content="소리 기준 방송 자동 선택" GroupName="Reference"
-                         Style="{StaticResource RadioButton.Compact}" AutomationProperties.Name="소리 기준 방송 자동 선택"/>
-            <TextBlock x:Name="ReferenceStatus" Margin="0,8,0,12" Style="{StaticResource Dialog.StatusText}"
-                       Foreground="{StaticResource Brush.Text.Warning}"/>
-        </StackPanel>
-        <DockPanel Grid.Row="2" Margin="0,12,0,0">
-            <Button DockPanel.Dock="Right" Content="적용" IsDefault="True" Click="Apply_Click"
-                    Style="{StaticResource Button.Primary}" Margin="8,0,0,0" AutomationProperties.Name="싱크 설정 적용"/>
-            <Button DockPanel.Dock="Right" Content="취소" IsCancel="True"
-                    Style="{StaticResource Button.Secondary}" Margin="8,0,0,0" AutomationProperties.Name="취소"/>
-            <TextBlock Text="마지막 확인은 현지 시각으로 표시됩니다." VerticalAlignment="Center"
-                       Style="{StaticResource Dialog.HelperText}" Margin="{StaticResource Thickness.0}"/>
+            <Border Background="{StaticResource Brush.Surface.Panel}" BorderBrush="{StaticResource Brush.Border.Subtle}"
+                    BorderThickness="1" CornerRadius="{StaticResource Radius.Card}">
+                <ScrollViewer Style="{StaticResource ScrollViewer.Dark}" MaxHeight="380"
+                              AutomationProperties.Name="방송별 싱크 설정"
+                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="Rows"/>
+                </ScrollViewer>
+            </Border>
         </DockPanel>
-        <ScrollViewer Grid.Row="1" Style="{StaticResource ScrollViewer.Dark}" AutomationProperties.Name="방송별 싱크 설정"
-                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="Rows"/>
-        </ScrollViewer>
+
+        <Border Grid.Row="2" Style="{StaticResource Dialog.FooterBorder}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="취소" IsCancel="True" MinWidth="76"
+                        Style="{StaticResource Button.Default}" AutomationProperties.Name="취소"/>
+                <Button Content="적용" IsDefault="True" Click="Apply_Click" MinWidth="76"
+                        Style="{StaticResource Button.Primary}" Margin="8,0,0,0" AutomationProperties.Name="싱크 설정 적용"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

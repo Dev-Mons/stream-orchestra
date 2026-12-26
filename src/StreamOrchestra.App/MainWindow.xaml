@@ -8,6 +8,9 @@
         mc:Ignorable="d"
         Title="Stream Orchestra"
         Icon="Assets/app-icon.ico"
+        infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         Height="1000"
         Width="1600"
         MinHeight="720"
@@ -20,9 +23,16 @@
                 <infra:SharedThemeDictionary />
             </ResourceDictionary.MergedDictionaries>
 
-            <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource Button.Compact}">
+            <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource Button.Ghost.Compact}">
                 <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
-                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="Padding" Value="8,0" />
+            </Style>
+            <Style x:Key="ToolbarDivider" TargetType="Border">
+                <Setter Property="Width" Value="1" />
+                <Setter Property="Height" Value="14" />
+                <Setter Property="Background" Value="{StaticResource Brush.Border.Subtle}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Margin" Value="4,0" />
             </Style>
             <Style x:Key="SidebarToggleButton" TargetType="Button" BasedOn="{StaticResource Button.Icon.Toolbar}" />
             <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource Button.Caption}" />
@@ -77,7 +87,7 @@
                         </DockPanel.Resources>
                         <Button x:Name="ToggleExplorerButton"
                                 DockPanel.Dock="Left"
-                                Margin="6,0,6,0"
+                                Margin="8,0,2,0"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Style="{StaticResource SidebarToggleButton}"
@@ -85,21 +95,27 @@
                                 Click="ToggleExplorerButton_Click">
                             <Image x:Name="ToggleExplorerIcon"
                                    Source="/Assets/sidebar-close.png"
-                                   Width="18"
-                                   Height="18"
+                                   Width="15"
+                                   Height="15"
+                                   Opacity="0.88"
                                    Stretch="Uniform" />
                         </Button>
 
-                        <Button x:Name="ToggleChatButton" DockPanel.Dock="Left" Margin="0,0,4,0"
+                        <Button x:Name="ToggleChatButton" DockPanel.Dock="Left" Margin="0,0,2,0"
                                 WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource SidebarToggleButton}"
-                                FontFamily="{StaticResource Font.Family.Symbols.Mdl2}" FontSize="{StaticResource Font.Size.Subtitle}"
-                                Content="&#xE8BD;"
-                                AutomationProperties.Name="채팅 패널" Click="ToggleChat_Click" />
+                                ToolTip="채팅 패널"
+                                AutomationProperties.Name="채팅 패널" Click="ToggleChat_Click">
+                            <Path Data="{StaticResource Icon.Chat}" Width="15" Height="15" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Button>
+
+                        <Border DockPanel.Dock="Left" Style="{StaticResource ToolbarDivider}" />
 
                         <Button x:Name="LayoutPickerButton"
                                 DockPanel.Dock="Left"
-                                Width="116"
-                                Margin="0,0,4,0"
+                                MinWidth="88"
+                                Margin="0,0,2,0"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Content="레이아웃 선택"
@@ -108,17 +124,19 @@
                                 Click="LayoutPickerButton_Click" />
 
                         <Button x:Name="FocusViewButton" DockPanel.Dock="Left"
-                                Margin="0,0,4,0" Content="집중 보기" Focusable="False"
+                                Margin="0,0,2,0" Content="집중 보기" Focusable="False"
                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="FocusView_Click" />
                         <Button x:Name="UndoLayoutButton" DockPanel.Dock="Left"
-                                Margin="0,0,4,0" Content="실행 취소" Visibility="Collapsed"
-                                Style="{StaticResource Button.AccentTeal}" FontSize="{StaticResource Font.Size.Caption}" Padding="6,0"
+                                Margin="0,0,2,0" Content="실행 취소" Visibility="Collapsed"
+                                Style="{StaticResource Button.AccentTeal}" Height="26" FontSize="{StaticResource Font.Size.Caption}" Padding="8,0"
                                 ToolTip="실행 취소 (Ctrl+Z) · 과거 시점이 아니라 현재 생방송으로 돌아갑니다."
                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="UndoLayout_Click" />
 
+                        <Border DockPanel.Dock="Left" Style="{StaticResource ToolbarDivider}" />
+
                         <Button x:Name="MuteAllButton" MaxWidth="122"
                                 DockPanel.Dock="Right"
-                                Margin="4,0"
+                                Margin="2,0,6,0"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Content="전체 음소거"
@@ -126,7 +144,7 @@
 
                         <Button x:Name="SyncButton"
                                 DockPanel.Dock="Right"
-                                Margin="0,0,4,0"
+                                Margin="0,0,2,0"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 ToolTip="SOOP 방송 재생 동기화"
@@ -135,17 +153,18 @@
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse x:Name="SyncStatusDot"
                                          Style="{StaticResource StatusDot}"
-                                         Margin="0,0,4,0"
+                                         Width="6" Height="6"
+                                         Margin="0,0,5,0"
                                          Fill="{StaticResource Brush.Status.SyncStopped}" />
                                 <TextBlock Text="싱크"
                                            VerticalAlignment="Center"
-                                           FontWeight="SemiBold" />
+                                           FontWeight="Medium" />
                             </StackPanel>
                         </Button>
 
                         <Button x:Name="RefreshPlayingScreensButton"
                                 DockPanel.Dock="Right"
-                                Margin="0"
+                                Margin="0,0,2,0"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Style="{StaticResource SidebarToggleButton}"
@@ -153,17 +172,18 @@
                                 Click="RefreshPlayingScreensButton_Click">
                             <Image x:Name="RefreshPlayingScreensIcon"
                                    Source="/Assets/refresh.png"
-                                   Width="18"
-                                   Height="18"
+                                   Width="15"
+                                   Height="15"
+                                   Opacity="0.88"
                                    Stretch="Uniform" />
                         </Button>
 
                         <Button x:Name="RecordingButton" MaxWidth="96"
                                 DockPanel.Dock="Right"
-                                Margin="0,0,4,0"
+                                Margin="0,0,2,0"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
-                                Style="{StaticResource Button.Danger}" Height="28" Padding="6,0"
+                                Style="{StaticResource Button.DangerGhost}" BorderBrush="Transparent" Height="26" Padding="8,0"
                                 FontSize="{StaticResource Font.Size.Caption}" FontWeight="SemiBold"
                                 Content="● 녹화"
                                 ToolTip="SOOP 방송 주소로 녹화"
@@ -204,6 +224,12 @@
                                           Header="캐시 정리..."
                                           Style="{StaticResource MenuItem.Submenu}"
                                           Click="CacheCleanupButton_Click" />
+                                <MenuItem x:Name="ToggleDiagnosticsMenuItem"
+                                          Header="상단 성능 정보 표시"
+                                          Style="{StaticResource MenuItem.Submenu}"
+                                          IsCheckable="True"
+                                          IsChecked="False"
+                                          Click="ToggleDiagnosticsMenuItem_Click" />
                                 <MenuItem Header="프리셋"
                                           Style="{StaticResource MenuItem.Submenu}">
                                     <MenuItem Style="{StaticResource MenuItem.Submenu}" StaysOpenOnClick="True">
@@ -285,7 +311,9 @@
                         </ComboBox>
                         <TextBlock x:Name="DiagnosticsTextBlock"
                                    TextTrimming="CharacterEllipsis"
+                                   Typography.NumeralAlignment="Tabular"
                                    Margin="0,0,8,0"
+                                   Visibility="Collapsed"
                                    Foreground="{StaticResource Brush.Text.Muted}"
                                    VerticalAlignment="Center"
                                    TextAlignment="Right" />
@@ -321,6 +349,8 @@
                                 Style="{StaticResource Button.Primary}" Height="28" Padding="8,0" FontSize="{StaticResource Font.Size.Caption}"
                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="SyncCloseButton_Click" />
                     </StackPanel>
+                    <!-- Keep both toolbars centered while reserving the same top edge as the caption buttons. -->
+                    <Border Height="8" VerticalAlignment="Top" Background="Transparent" />
                 </Grid>
             </DockPanel>
         </Border>
@@ -337,7 +367,7 @@
 
             <!-- 탐색바를 열면 내부 WebView2(native HWND)가 창 왼쪽 가장자리에 닿아
                  WindowChrome의 좌측 리사이즈 핸들(ResizeBorderThickness=8)을 가로챈다.
-                 콘텐츠를 왼쪽으로 8px 들여 그 띠를 리사이즈 전용 영역으로 양보한다.
+                 콘텐츠를 왼쪽으로 8 DIP 들여 그 띠를 리사이즈 전용 영역으로 양보한다.
                  이 띠는 일반 WPF Border라 hit-test가 chrome으로 넘어가 리사이즈가 동작하고,
                  사이드바 배경색으로 채워지므로 시각적 위화감도 없다. -->
             <Border x:Name="ExplorerBorder"
@@ -356,30 +386,43 @@
                           Grid.Column="1"
                           Width="6"
                           HorizontalAlignment="Stretch"
-                          Background="{StaticResource Brush.Surface.Control}" />
+                          Background="{StaticResource Brush.Surface.Transparent}">
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Grid Background="{StaticResource Brush.Surface.Transparent}">
+                            <Border x:Name="Line" Width="1" HorizontalAlignment="Center"
+                                    Background="{StaticResource Brush.Border.Subtle}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Line" Property="Background" Value="{StaticResource Brush.Border.Strong}" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="Line" Property="Background" Value="{StaticResource Brush.Border.Selected}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
 
             <Grid x:Name="SlotsGrid"
                   Grid.Column="2"
-                  Margin="6"
-                  Background="#05070A"
+                  Margin="2"
+                  Background="{StaticResource Brush.Surface.Video}"
                   AllowDrop="True"
                   DragOver="SlotsGrid_DragOver"
                   Drop="SlotsGrid_Drop" />
         </Grid>
 
         <!-- 좌측 하단에 잠깐(2초) 떴다 사라지는 상태 토스트 -->
-        <Border x:Name="StatusToast"
-                Grid.Row="1"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Bottom"
-                Margin="{StaticResource Thickness.16}"
-                MaxWidth="460"
-                Style="{StaticResource Toast.Surface}"
-                Opacity="0"
-                Visibility="Collapsed"
-                IsHitTestVisible="False">
-            <TextBlock x:Name="StatusTextBlock" TextWrapping="Wrap" />
-        </Border>
+        <Popup x:Name="StatusToast" PlacementTarget="{Binding ElementName=MainContentGrid}"
+               Placement="Relative" HorizontalOffset="16" StaysOpen="True"
+               AllowsTransparency="True" IsHitTestVisible="False" Focusable="False">
+            <Border x:Name="StatusToastSurface" Style="{StaticResource Toast.Surface}" MaxWidth="460"
+                    Opacity="0" IsHitTestVisible="False">
+                <TextBlock x:Name="StatusTextBlock" TextWrapping="Wrap" />
+            </Border>
+        </Popup>
 
         <Popup x:Name="ChannelAlert" PlacementTarget="{Binding ElementName=MainContentGrid}"
                Placement="Relative" HorizontalOffset="16" VerticalOffset="12" StaysOpen="True"

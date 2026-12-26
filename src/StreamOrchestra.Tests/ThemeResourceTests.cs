@@ -88,16 +88,17 @@ public sealed class ThemeResourceTests
         SessionProtectionTests.OnDispatcher(() =>
         {
             var theme = new SharedThemeDictionary();
-            Assert.Equal("#FF05070A", ColorOf(theme, "Brush.Surface.Video").ToString());
-            Assert.Equal("#FF1B2532", ColorOf(theme, "Brush.Surface.Disabled").ToString());
-            Assert.Equal("#FFF3F6FA", ColorOf(theme, "Brush.Text.Primary").ToString());
+            Assert.Equal("#FF09090B", ColorOf(theme, "Brush.Surface.Video").ToString());
+            Assert.Equal("#FF151518", ColorOf(theme, "Brush.Surface.Disabled").ToString());
+            Assert.Equal("#FFF4F4F5", ColorOf(theme, "Brush.Text.Primary").ToString());
+            Assert.Equal("#FF09090B", ColorOf(theme, "Brush.Text.OnPrimary").ToString());
             Assert.Equal("#FFFFFFFF", ColorOf(theme, "Brush.Text.OnAccent").ToString());
-            Assert.Equal("#FF176CE7", ColorOf(theme, "Brush.Action.Primary").ToString());
+            Assert.Equal("#FFF4F4F5", ColorOf(theme, "Brush.Action.Primary").ToString());
 
             string[] slots =
             [
-                "2F80ED", "EB5757", "27AE60", "F2C94C", "9B51E0", "56CCF2", "F2994A", "6FCF97",
-                "BB6BD9", "219653", "2D9CDB", "F24E1E", "BDBDBD", "00A896", "FF6B6B", "7B61FF"
+                "7A9EC4", "C97B7E", "6FA88B", "CBB06A", "9E87C2", "6AAAB8", "C9946B", "89B387",
+                "B688B0", "5E997F", "6E99B8", "C97F6B", "9A9AA3", "5EA39B", "C48A92", "8A84C4"
             ];
             for (var i = 0; i < slots.Length; i++)
                 Assert.Equal("#FF" + slots[i], ColorOf(theme, $"Slot.{i + 1:00}").ToString());
@@ -109,9 +110,14 @@ public sealed class ThemeResourceTests
         SessionProtectionTests.OnDispatcher(() =>
         {
             var theme = new SharedThemeDictionary();
-            Check("Brush.Text.OnAccent", "Brush.Action.Primary", 4.5);
+            Check("Brush.Text.OnPrimary", "Brush.Action.Primary", 4.5);
+            Check("Brush.Text.OnAccent", "Brush.Action.Danger", 4.5);
             foreach (var surface in new[] { "Window", "Dialog", "Card", "Input" })
+            {
                 Check("Brush.Text.Primary", $"Brush.Surface.{surface}", 4.5);
+                Check("Brush.Text.Secondary", $"Brush.Surface.{surface}", 4.5);
+                Check("Brush.Text.Muted", $"Brush.Surface.{surface}", 4.5);
+            }
             Check("Brush.Border.Input", "Brush.Surface.Input", 3.0);
             return Task.CompletedTask;
 

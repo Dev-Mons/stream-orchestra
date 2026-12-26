@@ -745,48 +745,67 @@ public partial class LayoutEditorDialog : Window
 
     private StackPanel CreateZoneButtonContent(int slotId, out TextBlock sizeTextBlock)
     {
+        var accentDot = new System.Windows.Shapes.Ellipse
+        {
+            Width = 8,
+            Height = 8,
+            Fill = LayoutPreviewBuilder.GetSlotBrush(slotId),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+
         var slotNumberTextBlock = new TextBlock
         {
             Text = slotId.ToString(),
             FontSize = (double)FindResource("Font.Size.Display"),
-            FontWeight = FontWeights.Bold,
-            Foreground = (Brush)FindResource("Brush.Surface.Video"),
-            TextAlignment = TextAlignment.Center,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("Brush.Text.Primary"),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        System.Windows.Documents.Typography.SetNumeralAlignment(slotNumberTextBlock, FontNumeralAlignment.Tabular);
+
+        var header = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Center
         };
+        header.Children.Add(accentDot);
+        header.Children.Add(slotNumberTextBlock);
 
         sizeTextBlock = new TextBlock
         {
             Text = "0x0",
             FontSize = (double)FindResource("Font.Size.Caption"),
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("Brush.Surface.Video"),
-            Opacity = 0.78,
-            Margin = new Thickness(0, 2, 0, 0),
+            FontWeight = FontWeights.Medium,
+            Foreground = (Brush)FindResource("Brush.Text.Muted"),
+            Margin = new Thickness(0, 4, 0, 0),
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center
         };
+        System.Windows.Documents.Typography.SetNumeralAlignment(sizeTextBlock, FontNumeralAlignment.Tabular);
 
         var panel = new StackPanel
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        panel.Children.Add(slotNumberTextBlock);
+        panel.Children.Add(header);
         panel.Children.Add(sizeTextBlock);
         return panel;
     }
 
-    // zone 한 칸: 선택용 본체 + 마우스를 올리면 나타나는 분할 핸들.
+    // zone 한 칸: Linear/Figma식 다크 와이어프레임 + 마우스를 올리면 나타나는 분할 핸들.
     private FrameworkElement CreateZoneElement(int slotId, out TextBlock sizeTextBlock)
     {
         var isSelected = _selectedZoneIds.Contains(slotId);
 
         var zoneBorder = new Border
         {
-            Background = LayoutPreviewBuilder.GetSlotBrush(slotId),
-            BorderBrush = (Brush)FindResource(isSelected ? "Brush.Border.Focus" : "Brush.Border.Subtle"),
-            BorderThickness = isSelected ? new Thickness(4) : new Thickness(1),
+            Background = (Brush)FindResource(isSelected ? "Brush.Surface.Selected" : "Brush.Surface.Card"),
+            BorderBrush = (Brush)FindResource(isSelected ? "Brush.Border.Selected" : "Brush.Border.Control"),
+            BorderThickness = isSelected ? new Thickness(1.5) : new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Margin = new Thickness(2),
             Child = CreateZoneButtonContent(slotId, out sizeTextBlock)
         };
 
@@ -1955,8 +1974,6 @@ public partial class LayoutEditorDialog : Window
         _selectedCustomLayout = null;
         RefreshCustomLayoutList();
         ResetZoneEditor(CreateCustomLayoutName());
-        DialogStatusTextBlock.Text = $"사용자 지정 레이아웃을 삭제했습니다: {selectedLayout.Name}";
-
         DialogStatusTextBlock.Text = $"사용자 지정 레이아웃 삭제됨: {selectedLayout.Name}";
     }
 

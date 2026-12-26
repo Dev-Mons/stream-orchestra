@@ -4,6 +4,7 @@ using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.Tests;
 
+[Collection(nameof(WindowChromeCollection))]
 public sealed class RecordingOutputTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory().FullName;

@@ -14,7 +14,7 @@ public partial class MixerWindow : Window
     private bool refreshing = true;
     private static readonly int[] Gains = [0, 10, 15, 20];
     private static readonly string?[] Pins = [null, "q1440", "original", "hd4k", "hd", "sd"];
-    private static readonly int[] Widths = [160, 120, 48, 48, 56, 44, 44, 76, 44, 92, 224];
+    private static readonly int[] Widths = [156, 116, 46, 46, 50, 42, 42, 72, 42, 88, 0];
 
     internal MixerWindow(IEnumerable<StreamSlotView> slots, Func<PlaybackSettings> current,
         Action<PlaybackSettings> update, Action<StreamSlotView, ChannelSettings> change,
@@ -24,21 +24,24 @@ public partial class MixerWindow : Window
         this.update = update;
         InitializeComponent();
         BackgroundGain.ItemsSource = new[] { "선택만 듣기", "배경 10%", "배경 15%", "배경 20%" };
-        Preset.ItemsSource = new[] { "일괄 적용", "최고   1440p / 1080p", "균형   1080p / 720p",
-            "절전   1080p / 540p", "16화면 저부하   720p / 360p" };
+        Preset.ItemsSource = new[] { "일괄 적용", "최고 · 1440p / 1080p", "균형 · 1080p / 720p",
+            "절전 · 1080p / 540p", "16화면 저부하 · 720p / 360p" };
         var cellText = (Style)FindResource("Mixer.CellText");
         var volumeStyle = (Style)FindResource("Slider.CompactVolume");
         var checkStyle = (Style)FindResource("CheckBox.Compact");
         var comboStyle = (Style)FindResource("ComboBox.Compact");
+        var primary = (Brush)FindResource("Brush.Text.Primary");
         var secondary = (Brush)FindResource("Brush.Text.Secondary");
+        var mutedText = (Brush)FindResource("Brush.Text.Muted");
+        var subtleBorder = (Brush)FindResource("Brush.Border.Subtle");
         var card = (Brush)FindResource("Brush.Surface.Card");
         var alternate = (Brush)FindResource("Brush.Surface.RowAlt");
         var selection = (Brush)FindResource("Brush.Surface.Selected");
-        string[] labels = ["방송", "설정 음량", "설정", "출력", "음소거", "솔로", "고정", "그룹", "대표", "화질 고정", "적용 결과"];
+        string[] labels = ["방송", "음량", "설정", "출력", "음소거", "솔로", "고정", "그룹", "대표", "화질 고정", "적용 결과"];
         var header = Row(labels.Select(label => new TextBlock
         {
-            Style = cellText, Text = label, FontWeight = FontWeights.SemiBold, Foreground = secondary
-        }).ToArray());
+            Style = cellText, Text = label, FontWeight = FontWeights.SemiBold, Foreground = mutedText
+        }).ToArray(), isHeader: true, dividerBrush: subtleBorder);
         header.Background = (Brush)FindResource("Brush.Surface.Panel");
         Rows.Children.Add(header);
         foreach (var slot in slots)
@@ -63,7 +66,7 @@ public partial class MixerWindow : Window
                 Style = comboStyle, ItemsSource = new[] { "정책", "1440p", "1080p", "720p", "540p", "360p" }
             };
             var result = new TextBlock { Style = cellText, Foreground = secondary };
-            var row = Row(title, slider, setting, output, muted, solo, pin, group, leader, quality, result);
+            var row = Row([title, slider, setting, output, muted, solo, pin, group, leader, quality, result], isHeader: false, dividerBrush: subtleBorder);
             var background = Rows.Children.Count % 2 == 1 ? card : alternate;
             Rows.Children.Add(row);
             slider.ValueChanged += (_, _) => { if (!refreshing) slot.SetVolumePercentSilently((int)slider.Value); };
@@ -84,7 +87,12 @@ public partial class MixerWindow : Window
             {
                 row.Visibility = visible(slot) ? Visibility.Visible : Visibility.Collapsed;
                 row.Background = selected() == slot.SlotId ? selection : background;
-                var name = $"{slot.SlotId} · {slot.CurrentStreamName}";
+                var isEmpty = string.IsNullOrWhiteSpace(slot.CurrentStreamName) ||
+                    slot.CurrentStreamName.Equals("Empty", StringComparison.OrdinalIgnoreCase);
+                var displayName = isEmpty ? "빈 화면" : slot.CurrentStreamName;
+                var name = $"{slot.SlotId} · {displayName}";
+                title.Foreground = isEmpty ? mutedText : primary;
+                row.Opacity = isEmpty ? 0.65 : 1.0;
                 if (title.Text != name)
                 {
                     title.Text = name;
@@ -114,20 +122,31 @@ public partial class MixerWindow : Window
         Refresh();
     }
 
-    private static Grid Row(params FrameworkElement[] cells)
+    private static Grid Row(FrameworkElement[] cells, bool isHeader, Brush dividerBrush)
     {
-        var grid = new Grid { Height = 38, Margin = new Thickness(0, 0, 0, 2) };
+        var grid = new Grid { Height = isHeader ? 32 : 38 };
         for (int i = 0; i < cells.Length; i++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Widths[i]) });
+            grid.ColumnDefinitions.Add(Widths[i] > 0
+                ? new ColumnDefinition { Width = new GridLength(Widths[i]) }
+                : new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 140 });
             var cell = cells[i];
             cell.VerticalAlignment = VerticalAlignment.Center;
-            cell.Margin = new Thickness(4, 0, 4, 0);
+            cell.Margin = new Thickness(i == 0 ? 12 : 6, 0, i == cells.Length - 1 ? 12 : 6, 0);
             if (cell is CheckBox) cell.HorizontalAlignment = HorizontalAlignment.Center;
             if (cell is TextBlock text && i > 0 && i < cells.Length - 1) text.TextAlignment = TextAlignment.Center;
             Grid.SetColumn(cell, i);
             grid.Children.Add(cell);
         }
+        var divider = new Border
+        {
+            Height = 1,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Background = dividerBrush,
+            IsHitTestVisible = false
+        };
+        Grid.SetColumnSpan(divider, cells.Length);
+        grid.Children.Add(divider);
         return grid;
     }
 

@@ -91,6 +91,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         _profileService = profileService;
         _navigationService = navigationService;
         InitializeComponent();
+        Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 9, 9, 11);
         _volumeOverlayTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(1)
@@ -343,11 +344,38 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     }
 
     private bool _isSelected;
+    private bool _inFocusedView;
 
     public void SetSelected(bool isSelected)
     {
         _isSelected = isSelected;
+        if (_inFocusedView) _ = UpdateFocusSelectionAsync();
         UpdateSyncSelection();
+    }
+
+    internal void SetFocusedView(bool focused)
+    {
+        if (_inFocusedView == focused) return;
+        _inFocusedView = focused;
+        _ = UpdateFocusSelectionAsync();
+    }
+
+    private async Task UpdateFocusSelectionAsync()
+    {
+        try
+        {
+            if (Browser.CoreWebView2 is not { } core) return;
+            var secondary = _inFocusedView && !_isSelected;
+            await core.ExecuteScriptAsync($$"""
+                window.__streamOrchestraFocusSecondary = {{(secondary ? "true" : "false")}};
+                if (!document.activeElement?.isContentEditable || !window.getSelection()?.isCollapsed)
+                    window.getSelection()?.removeAllRanges();
+                """);
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // Navigation or process recovery may have replaced the document.
+        }
     }
 
     public void SetMuted(bool isMuted, bool suppressQualityUpdate = false)
@@ -937,7 +965,8 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     {
         var browser = new Microsoft.Web.WebView2.Wpf.WebView2
         {
-            AllowExternalDrop = true
+            AllowExternalDrop = true,
+            DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 9, 9, 11)
         };
         browser.PreviewMouseLeftButtonDown += SlotBorder_PreviewMouseLeftButtonDown;
         browser.MouseMove += SlotBorder_MouseMove;
@@ -1129,6 +1158,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
         InitializationOverlay.Visibility = Visibility.Collapsed;
         _navigating = false;
+        if (_inFocusedView) _ = UpdateFocusSelectionAsync();
         _ = ApplyVolumeToWebPageAsync();
         _ = EnsurePlaybackViewportAsync();
         if (Browser.CoreWebView2.Source != "about:blank")
@@ -1308,7 +1338,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             return;
         }
 
-        SlotSelected?.Invoke(this);
+        if (!_inFocusedView) SlotSelected?.Invoke(this);
 
         // 한 번의 물리적 스크롤이 발생시킨 연속된 휠 이벤트 묶음은 첫 이벤트만 반영하고
         // 나머지는 무시해 한 번에 하나의 증감 단위만 적용되도록 한다.
@@ -2003,9 +2033,23 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     });
   }, true);
 
+  // Keep the guard for this gesture even after the host promotes the secondary
+  // player. Cancelling pointerdown itself would break player controls and drags.
+  let switchingFocus = false;
   document.addEventListener("pointerdown", event => {
-    if (event.button === 0) window.chrome?.webview?.postMessage({ type: "slot-select" });
+    if (event.button !== 0) return;
+    switchingFocus = !!window.__streamOrchestraFocusSecondary &&
+      !event.target.isContentEditable && !event.target.closest?.('input, textarea, select, [role="textbox"]');
+    if (switchingFocus) window.getSelection()?.removeAllRanges();
+    window.chrome?.webview?.postMessage({ type: "slot-select" });
   }, true);
+  document.addEventListener("selectstart", event => {
+    if (switchingFocus) event.preventDefault();
+  }, true);
+  const endFocusSwitch = () => { switchingFocus = false; };
+  window.addEventListener("pointerup", endFocusSwitch, true);
+  window.addEventListener("pointercancel", endFocusSwitch, true);
+  window.addEventListener("blur", endFocusSwitch);
 
   document.addEventListener("wheel", event => {
     if (event.deltaY === 0) {

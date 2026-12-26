@@ -3,6 +3,7 @@ using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.Tests;
 
+[Collection(nameof(WindowChromeCollection))]
 public sealed class RecordingExitTests
 {
     [Fact]

@@ -3,14 +3,17 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
         infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         Title="브라우저 데이터 초기화"
-        Height="390" Width="500"
+        Width="480"
+        SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Brush.Surface.Dialog}"
         Foreground="{DynamicResource Brush.Text.Primary}"
         FontFamily="{DynamicResource Font.Family.Default}"
-        FontSize="{DynamicResource Font.Size.Subtitle}">
+        FontSize="{DynamicResource Font.Size.Body}">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -18,56 +21,63 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="{StaticResource Thickness.16}">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <DockPanel>
-            <TextBlock x:Name="ProfileGroupLabel" Text="초기화할 브라우저 그룹"
-                       Style="{StaticResource Dialog.SectionTitle}"
-                       VerticalAlignment="Center" Margin="0,0,12,0" />
-            <ComboBox x:Name="ProfileGroupComboBox" DisplayMemberPath="DisplayName"
-                      AutomationProperties.LabeledBy="{Binding ElementName=ProfileGroupLabel}"
-                      Style="{StaticResource ComboBox.Default}" FontSize="{StaticResource Font.Size.Subtitle}" />
-        </DockPanel>
-
-        <StackPanel Grid.Row="1" Margin="0,12,0,0">
-            <TextBlock Text="삭제할 데이터" Style="{StaticResource Dialog.SectionTitle}" Margin="0,0,0,4" />
-            <CheckBox x:Name="SiteDataCheckBox" Content="쿠키 및 사이트 데이터" IsChecked="True"
-                      Style="{StaticResource CheckBox.Default}" FontSize="{StaticResource Font.Size.Subtitle}" />
-            <TextBlock Text="로그인 정보, Local Storage, IndexedDB, Service Worker 등을 삭제합니다."
-                       Style="{StaticResource Dialog.HelperText}" FontSize="{StaticResource Font.Size.Subtitle}"
-                       Margin="24,0,0,8" />
-
-            <CheckBox x:Name="CacheCheckBox" Content="캐시된 이미지 및 파일" IsChecked="True"
-                      Style="{StaticResource CheckBox.Default}" FontSize="{StaticResource Font.Size.Subtitle}" />
-            <TextBlock Text="선택한 그룹의 디스크 캐시만 삭제합니다."
-                       Style="{StaticResource Dialog.HelperText}" FontSize="{StaticResource Font.Size.Subtitle}"
-                       Margin="24,0,0,0" />
-        </StackPanel>
-
-        <Border Grid.Row="2" Style="{StaticResource Callout.Warning}"
-                Padding="{StaticResource Thickness.8}" VerticalAlignment="Center">
-            <TextBlock Text="쿠키와 사이트 데이터를 지우면 로그아웃될 수 있습니다.&#10;레이아웃, 프리셋, 단축키 설정은 삭제하지 않습니다."
-                       TextWrapping="Wrap" />
+        <Border Style="{StaticResource Dialog.HeaderBorder}">
+            <TextBlock Text="브라우저 데이터 초기화" Style="{StaticResource Dialog.TitleText}" />
         </Border>
 
-        <Border Grid.Row="3" Style="{StaticResource Dialog.FooterBorder}" Padding="0,8,0,0">
-            <DockPanel MinHeight="44">
+        <StackPanel Grid.Row="1" Margin="20,16">
+            <TextBlock x:Name="ProfileGroupLabel" Text="초기화할 브라우저 그룹"
+                       Style="{StaticResource Dialog.FieldLabel}" />
+            <ComboBox x:Name="ProfileGroupComboBox" DisplayMemberPath="DisplayName"
+                      AutomationProperties.LabeledBy="{Binding ElementName=ProfileGroupLabel}"
+                      Style="{StaticResource ComboBox.Default}" />
+
+            <TextBlock Text="삭제할 데이터" Style="{StaticResource Dialog.FieldLabel}" Margin="0,16,0,8" />
+            <CheckBox x:Name="SiteDataCheckBox" Content="쿠키 및 사이트 데이터" IsChecked="True"
+                      Style="{StaticResource CheckBox.Default}" />
+            <TextBlock Text="로그인 정보, Local Storage, IndexedDB, Service Worker 등을 삭제합니다."
+                       Style="{StaticResource Dialog.HelperText}"
+                       Margin="24,2,0,10" />
+
+            <CheckBox x:Name="CacheCheckBox" Content="캐시된 이미지 및 파일" IsChecked="True"
+                      Style="{StaticResource CheckBox.Default}" />
+            <TextBlock Text="선택한 그룹의 디스크 캐시만 삭제합니다."
+                       Style="{StaticResource Dialog.HelperText}"
+                       Margin="24,2,0,14" />
+
+            <Border Background="{StaticResource Brush.Surface.Card}"
+                    BorderBrush="{StaticResource Brush.Border.Subtle}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Control}"
+                    Padding="12,10">
+                <TextBlock Text="쿠키와 사이트 데이터를 지우면 로그아웃될 수 있습니다.&#10;레이아웃, 프리셋, 단축키 설정은 삭제하지 않습니다."
+                           FontSize="{StaticResource Font.Size.Caption}"
+                           Foreground="{StaticResource Brush.Text.Secondary}"
+                           LineHeight="18"
+                           TextWrapping="Wrap" />
+            </Border>
+        </StackPanel>
+
+        <Border Grid.Row="2" Style="{StaticResource Dialog.FooterBorder}">
+            <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-                    <Button Content="취소" MinWidth="80" Margin="0,0,8,0"
-                            Style="{StaticResource Button.Default}" FontSize="{StaticResource Font.Size.Subtitle}"
+                    <Button Content="취소" MinWidth="76" Margin="0,0,8,0"
+                            Style="{StaticResource Button.Default}"
                             IsCancel="True" Click="CancelButton_Click" />
-                    <Button Content="선택 항목 초기화" MinWidth="128"
-                            Style="{StaticResource Button.Danger}" FontSize="{StaticResource Font.Size.Subtitle}"
-                            IsDefault="True" Click="ClearButton_Click" />
+                    <Button Content="선택 항목 초기화" MinWidth="124"
+                            Style="{StaticResource Button.Danger}"
+                            Click="ClearButton_Click" />
                 </StackPanel>
                 <TextBlock x:Name="StatusTextBlock" Style="{StaticResource Dialog.StatusText}"
-                           Foreground="{StaticResource Brush.Text.Danger}" FontSize="{StaticResource Font.Size.Subtitle}" />
+                           FontSize="{StaticResource Font.Size.Caption}"
+                           Foreground="{StaticResource Brush.Text.Danger}" />
             </DockPanel>
         </Border>
     </Grid>

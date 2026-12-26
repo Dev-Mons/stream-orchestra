@@ -70,7 +70,7 @@ public partial class AddRecordingDialog : Window
     {
         var error = ReadInput(DateTimeOffset.UtcNow);
         if (error == null) DialogResult = true;
-        else MessageBox.Show(this, error, "녹화 설정 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+        else DarkMessageDialog.Show(this, error, "녹화 설정 확인", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     internal string? ReadInput(DateTimeOffset now)

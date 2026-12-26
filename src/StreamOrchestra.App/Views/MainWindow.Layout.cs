@@ -35,6 +35,7 @@ public partial class MainWindow
         FocusViewButton.IsEnabled = _selectedLayout?.Slots.Count > 1;
         FocusViewButton.Content = _focusedView ? "복귀" : "집중 보기";
         FocusViewButton.ToolTip = $"집중 보기 ({_shortcutSettings.FocusKey.Name}) · Esc로 복귀";
+        foreach (var slot in _slots) slot.SetFocusedView(_focusedView);
         if (SlotsGrid.Children.Count == 1 && SlotsGrid.Children[0] is FrameworkElement surface)
         {
             LayoutGridRenderer.SetFocus(surface, _focusedView ? _selectedSlot?.SlotId : null);

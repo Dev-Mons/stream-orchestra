@@ -3,8 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
         infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         Title="프리셋 저장"
-        Height="150" Width="360"
+        Width="400"
+        SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Brush.Surface.Dialog}"
@@ -18,27 +21,33 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="{StaticResource Thickness.16}">
+    <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <DockPanel VerticalAlignment="Top">
+        <Border Style="{StaticResource Dialog.HeaderBorder}">
+            <TextBlock Text="프리셋 저장" Style="{StaticResource Dialog.TitleText}" />
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="20,16">
             <TextBlock x:Name="PresetNameLabel" Text="프리셋 이름"
-                       Style="{StaticResource Dialog.FieldLabel}"
-                       VerticalAlignment="Center" Margin="0,0,12,0" />
+                       Style="{StaticResource Dialog.FieldLabel}" />
             <TextBox x:Name="PresetNameTextBox"
                      Style="{StaticResource TextBox.Default}"
                      AutomationProperties.LabeledBy="{Binding ElementName=PresetNameLabel}"
                      KeyDown="PresetNameTextBox_KeyDown" />
-        </DockPanel>
-
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button Content="취소" Style="{StaticResource Button.Default}"
-                    MinWidth="72" Margin="0,0,8,0" Click="CancelButton_Click" />
-            <Button Content="저장" Style="{StaticResource Button.Primary}"
-                    MinWidth="72" IsDefault="True" Click="SaveButton_Click" />
         </StackPanel>
+
+        <Border Grid.Row="2" Style="{StaticResource Dialog.FooterBorder}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="취소" Style="{StaticResource Button.Default}"
+                        MinWidth="76" Margin="0,0,8,0" IsCancel="True" Click="CancelButton_Click" />
+                <Button Content="저장" Style="{StaticResource Button.Primary}"
+                        MinWidth="76" IsDefault="True" Click="SaveButton_Click" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

@@ -7,6 +7,7 @@ using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.Tests;
 
+[Collection(nameof(WindowChromeCollection))]
 public sealed class RecordingWindowLayoutTests
 {
     private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
@@ -37,7 +38,7 @@ public sealed class RecordingWindowLayoutTests
                 window.RecordingListBox.SelectedItem = session;
                 window.UpdateLayout();
                 var title = Descendants<TextBlock>(window.RecordingListBox).Single(t => t.Text == session.DisplayName);
-                Assert.Equal(Color.FromRgb(0xF3, 0xF6, 0xFA), Assert.IsType<SolidColorBrush>(title.Foreground).Color);
+                Assert.Equal(Color.FromRgb(0xF4, 0xF4, 0xF5), Assert.IsType<SolidColorBrush>(title.Foreground).Color);
                 var host = window.SelectedDetailHost;
                 var viewport = Descendants<ScrollContentPresenter>(host).First();
                 foreach (var value in new[] { session.StateLabel, session.ElapsedText, session.FileSizeText })

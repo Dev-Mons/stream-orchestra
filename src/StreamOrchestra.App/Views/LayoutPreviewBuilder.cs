@@ -17,7 +17,7 @@ public static class LayoutPreviewBuilder
     {
         var theme = new SharedThemeDictionary();
         VideoBrush = GetFrozenBrush("Brush.Surface.Video");
-        SlotBorderBrush = GetFrozenBrush("Brush.Border.Focus");
+        SlotBorderBrush = GetFrozenBrush("Brush.Border.Subtle");
         for (var i = 0; i < SlotBrushes.Length; i++)
         {
             SlotBrushes[i] = GetFrozenBrush($"Slot.{i + 1:00}");
@@ -54,7 +54,9 @@ public static class LayoutPreviewBuilder
                 Margin = new Thickness(3),
                 Background = GetSlotBrush(slot.SlotId),
                 BorderBrush = SlotBorderBrush,
-                BorderThickness = new Thickness(1)
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Opacity = 0.88
             };
 
             if (showSlotNumbers)

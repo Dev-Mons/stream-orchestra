@@ -5,6 +5,8 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
         infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         Title="SOOP 방송 녹화 | 녹화 관리"
         Width="1220"
         Height="868"
@@ -22,7 +24,7 @@
                 <infra:SharedThemeDictionary />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="WhenTrue" />
-            <Style TargetType="Button" BasedOn="{StaticResource Button.Large}" />
+            <Style TargetType="Button" BasedOn="{StaticResource Button.Default}" />
             <Style TargetType="ScrollViewer" BasedOn="{StaticResource ScrollViewer.Dark}" />
             <Style x:Key="RecordingListItemStyle" TargetType="ListBoxItem"
                    BasedOn="{StaticResource ListBoxItem.SelectableCard}" />
@@ -46,21 +48,21 @@
         </ResourceDictionary>
     </Window.Resources>
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="64"
-                            ResizeBorderThickness="6"
+        <shell:WindowChrome CaptionHeight="52"
+                            ResizeBorderThickness="8"
                             GlassFrameThickness="0"
                             CornerRadius="{StaticResource Radius.None}" />
     </shell:WindowChrome.WindowChrome>
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="64" />
-            <RowDefinition Height="*" />
             <RowDefinition Height="52" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="38" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="0,0,0,1">
-            <Grid Margin="22,0,0,0">
+        <Border Grid.Row="0" Background="{StaticResource Brush.Surface.Panel}" BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="0,0,0,1">
+            <Grid Margin="20,0,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -69,60 +71,16 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Image Source="/Assets/soop-symbol-white.png" Width="32" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,0,0">
-                    <TextBlock Text="SOOP 방송 녹화" FontSize="{StaticResource Font.Size.Subtitle}" FontWeight="SemiBold" />
-                    <Border Width="1" Height="20" Background="{StaticResource Brush.Border.Strong}" Margin="18,0" />
-                    <TextBlock Text="녹화 관리" FontSize="{StaticResource Font.Size.Subtitle}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text.Secondary}" />
+                <Image Source="/Assets/soop-symbol-white.png" Width="26" Height="16" Opacity="0.9" Stretch="Uniform" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock Text="SOOP 방송 녹화" FontSize="{StaticResource Font.Size.Body}" FontWeight="SemiBold" />
+                    <Border Width="1" Height="14" Background="{StaticResource Brush.Border.Control}" Margin="12,0" />
+                    <TextBlock Text="녹화 관리" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Brush.Text.Secondary}" />
                 </StackPanel>
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="20,0,18,0"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <DockPanel>
-                        <Button x:Name="HighlightButton" DockPanel.Dock="Right" Margin="8,0,0,0"
-                                Content="하이라이트" Click="HighlightButton_Click" ToolTip="현재 기록 중인 모든 파일에 같은 시점 표시">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource Button.Default}">
-                                    <Setter Property="Foreground" Value="{StaticResource Brush.Text.Highlight}" />
-                                    <Setter Property="Background" Value="{StaticResource Brush.Surface.Highlight}" />
-                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Highlight}" />
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource Brush.Surface.CalloutWarning}" />
-                                            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Warning}" />
-                                        </Trigger>
-                                        <Trigger Property="IsPressed" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource Brush.Surface.Highlight}" />
-                                            <Setter Property="BorderBrush" Value="{StaticResource Brush.Text.Highlight}" />
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Grid>
-                            <TextBox x:Name="HighlightMemo" Style="{StaticResource TextBox.Default}" MaxLength="500"
-                                     AutomationProperties.Name="하이라이트 메모" />
-                            <TextBlock Text="하이라이트 메모 (선택)" Foreground="{StaticResource Brush.Text.Muted}"
-                                       Margin="{Binding Padding, ElementName=HighlightMemo}" VerticalAlignment="Center" IsHitTestVisible="False">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Text, ElementName=HighlightMemo}" Value="">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
-                    </DockPanel>
-                    <TextBlock x:Name="HighlightFeedback" FontSize="{StaticResource Font.Size.Caption}" Foreground="{StaticResource Brush.Text.Highlight}" Margin="0,2,0,0"
-                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                               AutomationProperties.LiveSetting="Polite" Text="녹화 파일 이력에서 메모와 추정 위치를 확인하세요." />
-                </StackPanel>
-                <Button Grid.Column="3" Content="&#xE921;" Style="{StaticResource Button.Caption.Fluent}" Click="MinimizeWindowButton_Click" />
-                <Button Grid.Column="4" Content="&#xE922;" Style="{StaticResource Button.Caption.Fluent}" Click="MaximizeWindowButton_Click" />
-                <Button Grid.Column="5" Content="&#xE8BB;" Style="{StaticResource Button.Caption.Fluent}" Click="CloseWindowButton_Click" />
+                <Button Grid.Column="3" Content="&#xE921;" Style="{StaticResource Button.Caption.Fluent}" Height="42" VerticalAlignment="Bottom" Click="MinimizeWindowButton_Click" />
+                <Button Grid.Column="4" Content="&#xE922;" Style="{StaticResource Button.Caption.Fluent}" Height="42" VerticalAlignment="Bottom" Click="MaximizeWindowButton_Click" />
+                <Button Grid.Column="5" Content="&#xE8BB;" Style="{StaticResource Button.Caption.Fluent.Close}" Height="42" VerticalAlignment="Bottom"
+                        Padding="0,0,8,0" Click="CloseWindowButton_Click" />
             </Grid>
         </Border>
 
@@ -139,17 +97,19 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel Margin="24,22,24,18">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="내 녹화" FontSize="{StaticResource Font.Size.Display}" FontWeight="SemiBold" />
+                <StackPanel Margin="20,18,20,14">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="내 녹화" FontSize="{StaticResource Font.Size.Title}" FontWeight="SemiBold" />
                         <TextBlock x:Name="RecordingCountTextBlock"
                                    Text="0"
-                                   FontSize="{StaticResource Font.Size.Display}"
+                                   Typography.NumeralAlignment="Tabular"
+                                   FontSize="{StaticResource Font.Size.Subtitle}"
                                    FontWeight="SemiBold"
-                                   Foreground="{StaticResource Brush.Text.Link}"
-                                   Margin="9,0,0,0" />
+                                   Foreground="{StaticResource Brush.Text.Muted}"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,0,0" />
                     </StackPanel>
-                    <Grid Margin="0,16,0,0">
+                    <Grid Margin="0,12,0,0">
                         <TextBox x:Name="RecordingSearchTextBox"
                                  Style="{StaticResource TextBox.Search}"
                                  ToolTip="방송 또는 주소 검색"
@@ -210,6 +170,7 @@
                                                        Margin="7,0,0,0" />
                                             <TextBlock Grid.Column="2"
                                                        Text="{Binding ElapsedText}"
+                                                       Typography.NumeralAlignment="Tabular"
                                                        Foreground="{StaticResource Brush.Text.Secondary}" />
                                         </Grid>
                                         <TextBlock Grid.Row="2"
@@ -224,60 +185,53 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <StackPanel x:Name="EmptyQueuePanel" VerticalAlignment="Center" Margin="32">
-                        <Border Width="70" Height="48" Style="{StaticResource Card.BrandEmpty}"
-                                CornerRadius="{StaticResource Radius.Card}">
-                            <Image Source="/Assets/soop-symbol-white.png" Width="44" Height="26" Stretch="Uniform" />
-                        </Border>
-                        <TextBlock Text="아직 녹화 중인 방송이 없어요"
+                    <StackPanel x:Name="EmptyQueuePanel" VerticalAlignment="Center" Margin="24">
+                        <TextBlock Text="녹화 중인 방송 없음"
                                    HorizontalAlignment="Center"
-                                   FontSize="{StaticResource Font.Size.Subtitle}"
-                                   FontWeight="SemiBold"
-                                   Margin="0,16,0,0" />
-                        <TextBlock Text="방송을 추가하면 이곳에서 상태를 한눈에 볼 수 있어요."
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   TextWrapping="Wrap"
-                                   Foreground="{StaticResource Brush.Text.Muted}"
-                                   Margin="22,8" />
+                                   FontSize="{StaticResource Font.Size.BodyCompact}"
+                                   Foreground="{StaticResource Brush.Text.Muted}" />
                     </StackPanel>
                 </Grid>
 
                 <Border Grid.Row="2"
-                        Margin="24,14,24,22"
-                        Padding="0,17,0,0"
+                        Margin="20,12,20,16"
+                        Padding="0,14,0,0"
                         BorderBrush="{StaticResource Brush.Border.Subtle}"
                         BorderThickness="0,1,0,0">
                     <StackPanel>
                         <Grid>
-                            <TextBlock Text="저장 공간" FontWeight="SemiBold" />
+                            <TextBlock Text="저장 공간" FontSize="{StaticResource Font.Size.Caption}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text.Secondary}" />
                             <TextBlock x:Name="DiskSpaceTextBlock"
                                        Text="확인 중"
+                                       Typography.NumeralAlignment="Tabular"
                                        HorizontalAlignment="Right"
+                                       FontSize="{StaticResource Font.Size.Caption}"
                                        Foreground="{StaticResource Brush.Text.Muted}" />
                         </Grid>
                         <ProgressBar x:Name="DiskSpaceProgressBar"
                                      Style="{StaticResource ProgressBar.Storage}"
                                      Minimum="0"
                                      Maximum="100"
-                                     Margin="0,12,0,0" />
-                        <TextBlock x:Name="EstimateText" Margin="0,8,0,0" TextWrapping="Wrap"
+                                     Margin="0,8,0,0" />
+                        <TextBlock x:Name="EstimateText" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Typography.NumeralAlignment="Tabular"
                                    Foreground="{StaticResource Brush.Text.Secondary}" FontSize="{StaticResource Font.Size.Caption}" />
                         <TextBlock x:Name="SpaceWarning" Foreground="{StaticResource Brush.Text.Warning}" TextWrapping="Wrap"
+                                   FontSize="{StaticResource Font.Size.Caption}"
                                    AutomationProperties.LiveSetting="Polite" />
                         <TextBlock x:Name="StorageStatusTextBlock"
-                                   Margin="0,10,0,0"
+                                   Margin="0,6,0,0"
                                    Foreground="{StaticResource Brush.Text.Muted}"
                                    FontSize="{StaticResource Font.Size.Caption}"
                                    TextTrimming="CharacterEllipsis" />
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button Content="저장 위치 변경"
-                                    Style="{StaticResource Button.Default}"
+                                    Style="{StaticResource Button.Compact}"
                                     Click="ChangeOutputFolderButton_Click" />
                             <Button x:Name="OpenOutputFolderButton"
                                     Content="폴더 열기"
-                                    Style="{StaticResource Button.Default}"
-                                    Margin="10,0,0,0"
+                                    Style="{StaticResource Button.Ghost.Compact}"
+                                    Margin="6,0,0,0"
                                     Click="OpenSelectedFolderButton_Click" />
                         </StackPanel>
                     </StackPanel>
@@ -288,20 +242,62 @@
 
             <Grid Grid.Column="2" Background="{StaticResource Brush.Surface.Window}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="76" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Button x:Name="HistoryButton" HorizontalAlignment="Left" Margin="30,0"
-                        Click="HistoryButton_Click" />
-                <Button x:Name="AddRecordingButton"
-                        Content="방송 추가"
-                        ToolTip="지금 녹화하거나 방송 시작 또는 지정 시각에 예약"
-                        MinWidth="126"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Margin="0,0,30,0"
-                        Style="{StaticResource Button.Primary}" Height="46" Padding="16,0"
-                        Click="AddRecordingButton_Click" />
+                <Border BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="0,0,0,1" Padding="24,12">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="HistoryButton" DockPanel.Dock="Left"
+                                    Style="{StaticResource Button.Ghost}"
+                                    Click="HistoryButton_Click" />
+                            <Button x:Name="AddRecordingButton"
+                                    DockPanel.Dock="Right"
+                                    Content="방송 추가"
+                                    ToolTip="지금 녹화하거나 방송 시작 또는 지정 시각에 예약"
+                                    Style="{StaticResource Button.Default}"
+                                    Click="AddRecordingButton_Click" />
+                            <DockPanel Margin="16,0,16,0" VerticalAlignment="Center">
+                                <Button x:Name="HighlightButton" DockPanel.Dock="Right" Margin="8,0,0,0"
+                                        Content="하이라이트" Click="HighlightButton_Click" ToolTip="현재 기록 중인 모든 파일에 같은 시점 표시"
+                                        Style="{StaticResource Button.Compact}" />
+                                <Grid>
+                                    <TextBox x:Name="HighlightMemo" Style="{StaticResource TextBox.Compact}" MaxLength="500"
+                                             AutomationProperties.Name="하이라이트 메모" />
+                                    <TextBlock Text="하이라이트 메모 (선택)" Foreground="{StaticResource Brush.Text.Muted}"
+                                               FontSize="{StaticResource Font.Size.Caption}"
+                                               Margin="{Binding Padding, ElementName=HighlightMemo}" VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=HighlightMemo}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DockPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="HighlightFeedback" FontSize="{StaticResource Font.Size.Caption}"
+                                   Foreground="{StaticResource Brush.Text.Muted}" Margin="0,6,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                   AutomationProperties.LiveSetting="Polite" Text="">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
                 <ContentControl x:Name="SelectedDetailHost"
                                 Grid.Row="1">
                     <ContentControl.ContentTemplate>
@@ -408,15 +404,16 @@
                                                    AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" />
                                         <WrapPanel Margin="0,12,0,0">
                                             <Button x:Name="PrimaryAction" Content="{Binding PrimaryActionLabel}"
-                                                    Style="{StaticResource Button.Primary}" Width="190" Height="46"
+                                                    Style="{StaticResource Button.Primary}" MinWidth="136" Height="36"
                                                     IsEnabled="{Binding CanUsePrimaryAction}"
                                                     Click="RecordingPrimaryActionButton_Click" />
                                             <Button Content="폴더 열기"
-                                                    Width="150"
-                                                    Margin="12,0,0,0"
+                                                    Style="{StaticResource Button.Default}" Height="36"
+                                                    Margin="8,0,0,0"
                                                     Click="OpenSelectedFolderButton_Click" />
                                             <Button Content="방송 제거"
-                                                    Margin="12,0,0,0"
+                                                    Style="{StaticResource Button.DangerGhost}" Height="36"
+                                                    Margin="8,0,0,0"
                                                     Click="RemoveRecordingButton_Click" />
                                         </WrapPanel>
                                     </StackPanel>
@@ -424,38 +421,34 @@
                                     <Border Grid.Row="2"
                                             Height="1"
                                             Background="{StaticResource Brush.Border.Subtle}"
-                                            Margin="0,22,0,0" />
+                                            Margin="0,20,0,0" />
 
-                                    <StackPanel Grid.Row="3" Margin="0,20,0,0">
+                                    <StackPanel Grid.Row="3" Margin="0,16,0,0">
                                         <TextBlock Text="최근 활동" FontSize="{StaticResource Font.Size.Subtitle}" FontWeight="SemiBold" />
-                                        <ItemsControl ItemsSource="{Binding Activities}" Margin="4,12,0,0">
+                                        <ItemsControl ItemsSource="{Binding Activities}" Margin="0,12,0,0">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type models:RecordingActivity}">
-                                                    <Grid Margin="0,0,0,16">
+                                                    <Grid Margin="0,0,0,10">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="24" />
-                                                            <ColumnDefinition Width="92" />
+                                                            <ColumnDefinition Width="16" />
+                                                            <ColumnDefinition Width="84" />
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
-                                                        <Border Width="1"
-                                                                Height="34"
-                                                                Background="{StaticResource Brush.Border.Info}"
-                                                                HorizontalAlignment="Center"
-                                                                VerticalAlignment="Top"
-                                                                Margin="0,14,0,-24" />
-                                                        <Ellipse Width="12"
-                                                                 Height="12"
-                                                                 Fill="{StaticResource Brush.Action.Primary}"
-                                                                 Stroke="{StaticResource Brush.Text.Info}"
-                                                                 StrokeThickness="1.5"
+                                                        <Ellipse Width="6"
+                                                                 Height="6"
+                                                                 Fill="{StaticResource Brush.Border.Strong}"
+                                                                 HorizontalAlignment="Left"
                                                                  VerticalAlignment="Top"
-                                                                 Margin="0,3,0,0" />
+                                                                 Margin="0,6,0,0" />
                                                         <TextBlock Grid.Column="1"
                                                                    Text="{Binding TimeText}"
+                                                                   Typography.NumeralAlignment="Tabular"
+                                                                   FontSize="{StaticResource Font.Size.Caption}"
                                                                    Foreground="{StaticResource Brush.Text.Secondary}"
-                                                                   FontWeight="SemiBold" />
+                                                                   FontWeight="Medium" />
                                                         <TextBlock Grid.Column="2"
                                                                    Text="{Binding Message}"
+                                                                   FontSize="{StaticResource Font.Size.Caption}"
                                                                    Foreground="{StaticResource Brush.Text.Muted}"
                                                                    TextWrapping="Wrap" />
                                                     </Grid>
@@ -474,24 +467,25 @@
                     </ContentControl.ContentTemplate>
                 </ContentControl>
 
-                <StackPanel x:Name="EmptyDetailPanel" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="430">
-                    <Border Width="90" Height="58" Style="{StaticResource Card.BrandEmpty}" HorizontalAlignment="Center">
-                        <Image Source="/Assets/soop-symbol-white.png" Width="56" Height="32" Stretch="Uniform" />
+                <StackPanel x:Name="EmptyDetailPanel" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380">
+                    <Border Width="48" Height="48" Style="{StaticResource Card.Surface}" Padding="0" HorizontalAlignment="Center">
+                        <Image Source="/Assets/soop-symbol-white.png" Width="28" Height="16" Opacity="0.82" Stretch="Uniform" />
                     </Border>
                     <TextBlock Text="여러 방송을 한곳에서 녹화하세요"
                                FontSize="{StaticResource Font.Size.Title}"
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center"
-                               Margin="0,20,0,0" />
-                    <TextBlock Text="방송 추가에서 지금 녹화하거나 방송 시작 또는 지정 시각에 맞춰 녹화를 예약하세요."
+                               Margin="0,16,0,0" />
+                    <TextBlock Text="즉시 녹화하거나 방송 시작·지정 시각에 맞춰 예약할 수 있습니다."
                                TextAlignment="Center"
                                TextWrapping="Wrap"
+                               FontSize="{StaticResource Font.Size.BodyCompact}"
                                Foreground="{StaticResource Brush.Text.Muted}"
-                               LineHeight="22"
-                               Margin="0,10,0,22" />
+                               LineHeight="20"
+                               Margin="0,8,0,20" />
                     <Button Content="첫 방송 추가"
                             HorizontalAlignment="Center"
-                            Style="{StaticResource Button.Primary}" Height="46" Padding="16,0"
+                            Style="{StaticResource Button.Primary}" Height="36" Padding="18,0"
                             Click="AddRecordingButton_Click" />
                 </StackPanel>
             </Grid>
@@ -516,7 +510,9 @@
                      ItemContainerStyle="{StaticResource RecordingListItemStyle}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Border Style="{StaticResource Card.Surface}" Padding="24,16"
+                        <Border Padding="20,14"
+                                BorderBrush="{StaticResource Brush.Border.Subtle}"
+                                BorderThickness="0,0,0,1"
                                 Background="{StaticResource Brush.Surface.Transparent}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -525,10 +521,10 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,18,0">
                                     <DockPanel>
-                                        <TextBlock Text="{Binding StatusLabel}" FontWeight="Bold" Margin="0,0,14,0">
+                                        <TextBlock Text="{Binding StatusLabel}" FontWeight="SemiBold" Margin="0,0,12,0">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource Brush.Text.Info}" />
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.Text.Secondary}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding NeedsAttention}" Value="True">
                                                             <Setter Property="Foreground" Value="{StaticResource Brush.Text.Warning}" />
@@ -538,18 +534,18 @@
                                             </TextBlock.Style>
                                         </TextBlock>
                                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" Margin="0,0,12,0" MaxWidth="240" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding DetailTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StreamUrl}" />
+                                        <TextBlock Text="{Binding DetailTitle}" Foreground="{StaticResource Brush.Text.Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StreamUrl}" />
                                     </DockPanel>
-                                    <TextBlock Text="{Binding TimeLabel}" Margin="0,6,0,2" Foreground="{StaticResource Brush.Text.Muted}" />
-                                    <TextBlock Text="{Binding FileLabel}" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource Brush.Text.Secondary}" />
+                                    <TextBlock Text="{Binding TimeLabel}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource Font.Size.Caption}" Margin="0,4,0,2" Foreground="{StaticResource Brush.Text.Muted}" />
+                                    <TextBlock Text="{Binding FileLabel}" FontSize="{StaticResource Font.Size.Caption}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Message}" FontSize="{StaticResource Font.Size.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource Brush.Text.Secondary}" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Content="폴더 열기" Click="HistoryFolder_Click" Style="{StaticResource Button.Comfortable}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="폴더 열기" Click="HistoryFolder_Click" Style="{StaticResource Button.Default}" />
                                     <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanManage}">
-                                        <Button Content="파일 재검사" Click="RecheckHistory_Click" Margin="8,0" Style="{StaticResource Button.Comfortable}"
+                                        <Button Content="파일 재검사" Click="RecheckHistory_Click" Margin="8,0" Style="{StaticResource Button.Default}"
                                                 ToolTip="파일 크기와 영상 트랙, 재생 시간을 확인합니다." />
-                                        <Button Content="이력 삭제" Click="RemoveHistory_Click" Height="40" Style="{StaticResource Button.Danger}" />
+                                        <Button Content="이력 삭제" Click="RemoveHistory_Click" Style="{StaticResource Button.DangerGhost}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>
@@ -629,25 +625,28 @@
                        Visibility="Collapsed" TextWrapping="Wrap" />
         </StackPanel>
 
-        <Border Grid.Row="2" BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="0,1,0,0">
-            <Grid Margin="24,0">
+        <Border Grid.Row="2" Background="{StaticResource Brush.Surface.Panel}" BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="0,1,0,0">
+            <Grid Margin="20,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="StatusLight" Style="{StaticResource StatusDot}" Fill="{StaticResource Brush.Status.Success}" />
+                    <Ellipse x:Name="StatusLight" Style="{StaticResource StatusDot}" Width="6" Height="6" Fill="{StaticResource Brush.Status.Success}" />
                     <TextBlock x:Name="SystemStatusTextBlock"
                                Text="녹화 도구 확인 중"
-                               Margin="9,0,0,0"
+                               Typography.NumeralAlignment="Tabular"
+                               FontSize="{StaticResource Font.Size.Caption}"
+                               Margin="8,0,0,0"
                                VerticalAlignment="Center"
                                Foreground="{StaticResource Brush.Text.Muted}" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="ProblemsButton" Click="ProblemsButton_Click" Style="{StaticResource Button.Default}"
+                    <Button x:Name="ProblemsButton" Click="ProblemsButton_Click" Style="{StaticResource Button.Ghost.Compact}"
                             Content="문제 보기" Visibility="Collapsed" />
-                    <TextBlock x:Name="CapacityHint" Text="동시 최대 5개 녹화 지원"
+                    <TextBlock x:Name="CapacityHint" Text="동시 최대 5개 녹화"
+                               FontSize="{StaticResource Font.Size.Caption}"
                                VerticalAlignment="Center"
                                Foreground="{StaticResource Brush.Text.Muted}" />
                     <Button Content="녹화 도구 설정"
-                            Style="{StaticResource Button.Default}"
-                            Margin="20,0,0,0"
+                            Style="{StaticResource Button.Ghost.Compact}"
+                            Margin="12,0,0,0"
                             Click="RecordingToolSettingsButton_Click" />
                 </StackPanel>
             </Grid>

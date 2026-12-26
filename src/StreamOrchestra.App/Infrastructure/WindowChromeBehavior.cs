@@ -8,6 +8,13 @@ public static class WindowChromeBehavior
 {
     private const int ImmersiveDarkMode = 20;
     private const int LegacyImmersiveDarkMode = 19;
+    private const int DwmwaBorderColor = 34;
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
+    private const int CarbonBorderColorRef = 0x00292626;  // #262629 in 0x00BBGGRR
+    private const int CarbonCaptionColorRef = 0x00161414; // #141416 in 0x00BBGGRR
+    private const int CarbonTextColorRef = 0x00F5F4F4;    // #F4F4F5 in 0x00BBGGRR
+    private const int DefaultColorRef = unchecked((int)0xFFFFFFFF);
 
     public static readonly DependencyProperty EnableDarkTitleBarProperty =
         DependencyProperty.RegisterAttached(
@@ -65,6 +72,16 @@ public static class WindowChromeBehavior
             if (DwmSetWindowAttribute(handle, ImmersiveDarkMode, ref value, sizeof(int)) != 0)
             {
                 _ = DwmSetWindowAttribute(handle, LegacyImmersiveDarkMode, ref value, sizeof(int));
+            }
+
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            {
+                var border = enabled ? CarbonBorderColorRef : DefaultColorRef;
+                var caption = enabled ? CarbonCaptionColorRef : DefaultColorRef;
+                var text = enabled ? CarbonTextColorRef : DefaultColorRef;
+                _ = DwmSetWindowAttribute(handle, DwmwaBorderColor, ref border, sizeof(int));
+                _ = DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
+                _ = DwmSetWindowAttribute(handle, DwmwaTextColor, ref text, sizeof(int));
             }
         }
         catch (DllNotFoundException)

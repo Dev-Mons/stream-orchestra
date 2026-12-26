@@ -17,12 +17,17 @@
 
     <Style x:Key="Menu.PopupBorder" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Control}" />
         <Setter Property="BorderThickness" Value="{DynamicResource Thickness.Hairline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
         <Setter Property="Padding" Value="{DynamicResource Thickness.4}" />
-        <Setter Property="MinWidth" Value="160" />
+        <Setter Property="MinWidth" Value="168" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Effect">
+            <Setter.Value>
+                <DropShadowEffect Color="Black" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.45" />
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ItemContainerStyle would also target Separator. Scope both resource keys to the menu hierarchy. -->

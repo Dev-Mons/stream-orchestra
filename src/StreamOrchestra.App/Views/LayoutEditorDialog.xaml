@@ -3,13 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
         infra:WindowChromeBehavior.EnableDarkTitleBar="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         Title="레이아웃 편집"
-        Height="760"
-        Width="1120"
-        MinHeight="640"
-        MinWidth="940"
+        Height="740"
+        Width="1100"
+        MinHeight="620"
+        MinWidth="920"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource Brush.Surface.Dialog}"
+        Background="{DynamicResource Brush.Surface.Window}"
         Foreground="{DynamicResource Brush.Text.Primary}"
         FontFamily="{DynamicResource Font.Family.Default}"
         FontSize="{DynamicResource Font.Size.Body}">
@@ -18,31 +20,53 @@
             <ResourceDictionary.MergedDictionaries>
                 <infra:SharedThemeDictionary />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="EditorIconPath" TargetType="Path">
+                <Setter Property="Width" Value="13" />
+                <Setter Property="Height" Value="13" />
+                <Setter Property="Stretch" Value="Uniform" />
+                <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                <Setter Property="StrokeThickness" Value="1.4" />
+                <Setter Property="StrokeStartLineCap" Value="Round" />
+                <Setter Property="StrokeEndLineCap" Value="Round" />
+                <Setter Property="StrokeLineJoin" Value="Round" />
+                <Setter Property="Margin" Value="0,0,6,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="{StaticResource Thickness.16}">
+    <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" />
-            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="248" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- 왼쪽: 레이아웃 목록(세로 스크롤) + 새 레이아웃/삭제 -->
+        <!-- 왼쪽: 저장된 레이아웃 사이드바 -->
         <Border Grid.Column="0"
-                Style="{StaticResource Card.Surface}"
                 Background="{StaticResource Brush.Surface.Panel}"
-                Padding="{StaticResource Thickness.12}">
+                BorderBrush="{StaticResource Brush.Border.Subtle}"
+                BorderThickness="0,0,1,0"
+                Padding="14,16">
             <DockPanel LastChildFill="True">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right"
+                            Content="새 레이아웃"
+                            Style="{StaticResource Button.Ghost.Compact}"
+                            ToolTip="새 커스텀 레이아웃 추가"
+                            Click="NewCustomLayoutButton_Click" />
+                    <TextBlock Text="저장된 레이아웃"
+                               FontSize="{StaticResource Font.Size.Caption}"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource Brush.Text.Secondary}"
+                               VerticalAlignment="Center" />
+                </DockPanel>
                 <StackPanel DockPanel.Dock="Bottom"
                             Orientation="Vertical"
                             HorizontalAlignment="Stretch"
                             Margin="0,12,0,0">
-                    <Button Content="새 레이아웃"
-                            Style="{StaticResource Button.Default}"
-                            Margin="0,0,0,8"
-                            Click="NewCustomLayoutButton_Click" />
                     <Button Content="삭제"
-                            Style="{StaticResource Button.Danger}"
+                            Style="{StaticResource Button.DangerGhost}"
+                            Height="30"
+                            FontSize="{StaticResource Font.Size.Caption}"
                             Click="DeleteCustomLayoutButton_Click" />
                 </StackPanel>
                 <ScrollViewer Style="{StaticResource ScrollViewer.Dark}"
@@ -53,20 +77,21 @@
             </DockPanel>
         </Border>
 
-        <Border Grid.Column="2"
-                Style="{StaticResource Card.Surface}"
-                Background="{StaticResource Brush.Surface.Panel}"
-                Padding="{StaticResource Thickness.12}">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+        <!-- 오른쪽: 캔버스 작업 공간 -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                <!-- 헤더: 이름 + 요약 + 미저장 표시 -->
-                <Grid Grid.Row="0" Margin="0,0,0,12">
+            <!-- 헤더: 이름 + 요약 + 미저장 표시 -->
+            <Border Grid.Row="0"
+                    BorderBrush="{StaticResource Brush.Border.Subtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,12">
+                <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -75,13 +100,15 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
                                Text="이름"
-                               Style="{StaticResource Dialog.FieldLabel}"
+                               FontSize="{StaticResource Font.Size.Caption}"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource Brush.Text.Secondary}"
                                VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
+                               Margin="0,0,10,0" />
                     <TextBox x:Name="LayoutNameTextBox"
                              Grid.Column="1"
                              Style="{StaticResource TextBox.Default}"
-                             MaxWidth="320"
+                             MaxWidth="300"
                              HorizontalAlignment="Left"
                              MinWidth="200"
                              VerticalContentAlignment="Center"
@@ -89,108 +116,132 @@
                     <TextBlock x:Name="LayoutSummaryTextBlock"
                                Grid.Column="2"
                                Text=""
+                               Typography.NumeralAlignment="Tabular"
                                Style="{StaticResource Dialog.HelperText}"
                                VerticalAlignment="Center"
                                Margin="12,0,12,0" />
-                    <TextBlock x:Name="UnsavedIndicator"
-                               Grid.Column="3"
-                               Text="● 미저장"
-                               Foreground="{StaticResource Brush.Text.Warning}"
-                               FontSize="{StaticResource Font.Size.Caption}"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"
-                               Visibility="Collapsed" />
+                    <StackPanel x:Name="UnsavedIndicator"
+                                Grid.Column="3"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                        <Ellipse Width="6" Height="6" Fill="{StaticResource Brush.Status.Warning}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="미저장"
+                                   Foreground="{StaticResource Brush.Text.Warning}"
+                                   FontSize="{StaticResource Font.Size.Caption}"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
+            </Border>
 
-                <Border Grid.Row="1"
-                        Style="{StaticResource Card.Surface}"
-                        Background="{StaticResource Brush.Surface.Video}"
-                        Padding="{StaticResource Thickness.8}">
-                    <ContentControl x:Name="SplitEditorHost"
-                                    HorizontalContentAlignment="Stretch"
-                                    VerticalContentAlignment="Stretch" />
-                </Border>
+            <!-- 캔버스 -->
+            <Border Grid.Row="1"
+                    Margin="20,16,20,12"
+                    Background="{StaticResource Brush.Surface.Video}"
+                    BorderBrush="{StaticResource Brush.Border.Subtle}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Card}"
+                    Padding="{StaticResource Thickness.8}">
+                <ContentControl x:Name="SplitEditorHost"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch" />
+            </Border>
 
-                <!-- 선택 컨텍스트 바: 선택 상태에 따라 활성/비활성 -->
-                <Border Grid.Row="2"
-                        Style="{StaticResource Card.Surface}"
-                        Padding="{StaticResource Thickness.Input}"
-                        Margin="0,12,0,0">
-                    <DockPanel LastChildFill="True">
-                        <TextBlock x:Name="SelectionInfoTextBlock"
-                                   DockPanel.Dock="Left"
-                                   Text="선택 없음"
-                                   Style="{StaticResource Dialog.HelperText}"
-                                   MaxWidth="180"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,12,0" />
-                        <WrapPanel>
-                            <Button x:Name="HorizontalAlignButton"
-                                    Content="↔ 가로 정렬"
-                                    Style="{StaticResource Button.Compact}"
-                                    MinWidth="92"
-                                    Margin="0,0,8,0"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Click="HorizontalAlignButton_Click" />
-                            <Button x:Name="VerticalAlignButton"
-                                    Content="↕ 세로 정렬"
-                                    Style="{StaticResource Button.Compact}"
-                                    MinWidth="92"
-                                    Margin="0,0,8,0"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Click="VerticalAlignButton_Click" />
-                            <Button x:Name="MergeSelectedZonesButton"
-                                    Content="⛶ 선택 병합"
-                                    Style="{StaticResource Button.Compact}"
-                                    MinWidth="92"
-                                    Margin="0,0,8,0"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Click="MergeSelectedZonesButton_Click" />
-                            <Button x:Name="ResetZoneSizeButton"
-                                    Content="⊟ 비율 초기화"
-                                    Style="{StaticResource Button.Compact}"
-                                    MinWidth="100"
-                                    ToolTip="열/행 비율을 균등하게 초기화"
-                                    Click="ResetZoneSizeButton_Click" />
-                        </WrapPanel>
-                    </DockPanel>
-                </Border>
+            <!-- 선택 컨텍스트 바 -->
+            <Border Grid.Row="2"
+                    Margin="20,0,20,12"
+                    Background="{StaticResource Brush.Surface.Panel}"
+                    BorderBrush="{StaticResource Brush.Border.Subtle}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Control}"
+                    Padding="12,8">
+                <DockPanel LastChildFill="True">
+                    <TextBlock x:Name="SelectionInfoTextBlock"
+                               DockPanel.Dock="Left"
+                               Text="선택 없음"
+                               Typography.NumeralAlignment="Tabular"
+                               Style="{StaticResource Dialog.HelperText}"
+                               MaxWidth="180"
+                               VerticalAlignment="Center"
+                               Margin="0,0,14,0" />
+                    <WrapPanel VerticalAlignment="Center">
+                        <Button x:Name="HorizontalAlignButton"
+                                Style="{StaticResource Button.Ghost.Compact}"
+                                Margin="0,0,4,0"
+                                ToolTipService.ShowOnDisabled="True"
+                                Click="HorizontalAlignButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource Icon.AlignHorizontal}" Style="{StaticResource EditorIconPath}" />
+                                <TextBlock Text="가로 정렬" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="VerticalAlignButton"
+                                Style="{StaticResource Button.Ghost.Compact}"
+                                Margin="0,0,4,0"
+                                ToolTipService.ShowOnDisabled="True"
+                                Click="VerticalAlignButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource Icon.AlignVertical}" Style="{StaticResource EditorIconPath}" />
+                                <TextBlock Text="세로 정렬" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="MergeSelectedZonesButton"
+                                Style="{StaticResource Button.Ghost.Compact}"
+                                Margin="0,0,4,0"
+                                ToolTipService.ShowOnDisabled="True"
+                                Click="MergeSelectedZonesButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource Icon.Merge}" Style="{StaticResource EditorIconPath}" />
+                                <TextBlock Text="선택 병합" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ResetZoneSizeButton"
+                                Style="{StaticResource Button.Ghost.Compact}"
+                                ToolTip="열/행 비율을 균등하게 초기화"
+                                Click="ResetZoneSizeButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource Icon.ResetRatio}" Style="{StaticResource EditorIconPath}" />
+                                <TextBlock Text="비율 초기화" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
 
-                <!-- 푸터: 상태 메시지(좌) + 폴더 열기 / 저장 / 저장 후 적용 / 닫기(우) -->
-                <DockPanel Grid.Row="3"
-                           Margin="0,12,0,0"
-                           LastChildFill="True">
+            <!-- 푸터 -->
+            <Border Grid.Row="3" Style="{StaticResource Dialog.FooterBorder}">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Left"
+                            Content="폴더 열기"
+                            Style="{StaticResource Button.Ghost}"
+                            ToolTip="레이아웃 파일이 저장되는 폴더 열기"
+                            Click="OpenLayoutFolderButton_Click" />
                     <StackPanel DockPanel.Dock="Right"
                                 Orientation="Horizontal">
-                        <Button Content="폴더 열기"
+                        <Button Content="닫기"
                                 Style="{StaticResource Button.Default}"
-                                MinWidth="90"
+                                MinWidth="76"
                                 Margin="0,0,8,0"
-                                ToolTip="레이아웃 파일이 저장되는 폴더 열기"
-                                Click="OpenLayoutFolderButton_Click" />
+                                Click="CloseButton_Click" />
                         <Button Content="저장"
                                 Style="{StaticResource Button.Default}"
-                                MinWidth="80"
+                                MinWidth="76"
                                 Margin="0,0,8,0"
                                 Click="SaveCustomLayoutButton_Click" />
                         <Button Content="저장 후 적용"
                                 Style="{StaticResource Button.Primary}"
-                                MinWidth="110"
-                                Margin="0,0,8,0"
+                                MinWidth="108"
                                 ToolTip="저장하고 이 레이아웃을 화면에 바로 적용"
                                 Click="SaveAndApplyButton_Click" />
-                        <Button Content="닫기"
-                                Style="{StaticResource Button.Default}"
-                                MinWidth="80"
-                                Click="CloseButton_Click" />
                     </StackPanel>
                     <TextBlock x:Name="DialogStatusTextBlock"
                                Style="{StaticResource Dialog.StatusText}"
                                TextWrapping="NoWrap"
                                TextTrimming="CharacterEllipsis"
-                               Margin="0,0,12,0" />
+                               Margin="12,0,12,0" />
                 </DockPanel>
-            </Grid>
-        </Border>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

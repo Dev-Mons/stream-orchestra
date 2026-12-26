@@ -61,10 +61,23 @@
         </Style.Triggers>
     </Style>
 
-    <!-- The 38 DIP button is centered below the resize band in the 64 DIP recording header. -->
+    <!-- The 38 DIP button is centered below the resize band in the recording header. -->
     <Style x:Key="Button.Caption.Fluent" TargetType="Button" BasedOn="{StaticResource Button.Caption}">
         <Setter Property="Height" Value="38" />
         <Setter Property="Padding" Value="{DynamicResource Thickness.0}" />
         <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Symbols.Fluent}" />
+    </Style>
+
+    <Style x:Key="Button.Caption.Fluent.Close" TargetType="Button" BasedOn="{StaticResource Button.Caption.Fluent}">
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.CloseHover}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Text.OnAccent}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.ClosePressed}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Text.OnAccent}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

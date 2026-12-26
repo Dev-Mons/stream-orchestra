@@ -29,7 +29,7 @@ public partial class RecordingCredentialsDialog : Window
     {
         if (string.IsNullOrWhiteSpace(UsernameTextBox.Text) || string.IsNullOrEmpty(PasswordBox.Password))
         {
-            MessageBox.Show(this, "SOOP ID와 비밀번호를 모두 입력해 주세요.", "계정 확인");
+            DarkMessageDialog.Show(this, "SOOP ID와 비밀번호를 모두 입력해 주세요.", "계정 확인");
             return;
         }
 

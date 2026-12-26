@@ -17,7 +17,8 @@ public sealed class ShortcutSettingsDialogLayoutTests
             ["SidebarKeyButton"] = "ToggleExplorer",
             ["MuteAllKeyButton"] = "MuteAll",
             ["FocusViewKeyButton"] = "FocusView",
-            ["SyncModeKeyButton"] = "SyncMode"
+            ["SyncModeKeyButton"] = "SyncMode",
+            ["HighlightKeyButton"] = "Highlight"
         };
 
         foreach (var (buttonName, tag) in expectedTags)

@@ -13,7 +13,11 @@ internal sealed class ChatSession(StreamSlotView slot, SoopChat source) : IDispo
     private string? _popupUrl;
     private bool _disposed;
 
-    public WebView2 Browser { get; } = new() { Visibility = Visibility.Collapsed };
+    public WebView2 Browser { get; } = new()
+    {
+        Visibility = Visibility.Collapsed,
+        DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 20, 20, 22)
+    };
     public bool Ready { get; private set; }
     public event Action? Failed;
 

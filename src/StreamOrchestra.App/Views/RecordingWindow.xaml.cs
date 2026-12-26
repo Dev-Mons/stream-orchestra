@@ -139,7 +139,7 @@ public partial class RecordingWindow : Window
         if (dialog.Schedule is not null)
         {
             if (await EnsureRecordingToolsAsync() && !ExitPending && !AddSchedule(dialog))
-                MessageBox.Show(this, "중복 방송입니다. 기존 예약을 취소하거나 녹화를 중지한 뒤 다시 시도하세요.", "예약 확인");
+                DarkMessageDialog.Show(this, "중복 방송입니다. 기존 예약을 취소하거나 녹화를 중지한 뒤 다시 시도하세요.", "예약 확인");
             return;
         }
 
@@ -148,7 +148,7 @@ public partial class RecordingWindow : Window
         if (existing is not null)
         {
             RecordingListBox.SelectedItem = existing;
-            MessageBox.Show(
+            DarkMessageDialog.Show(
                 this,
                 "이 방송은 이미 목록에 있습니다.",
                 "방송 목록 확인",
@@ -168,7 +168,7 @@ public partial class RecordingWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"저장 폴더를 만들 수 없습니다.\n\n{ex.Message}", "폴더 오류");
+            DarkMessageDialog.Show(this, $"저장 폴더를 만들 수 없습니다.\n\n{ex.Message}", "폴더 오류");
             return;
         }
 
@@ -291,7 +291,7 @@ public partial class RecordingWindow : Window
 
         if (_recordingTasks.Count >= MaxConcurrentRecordings)
         {
-            MessageBox.Show(
+            DarkMessageDialog.Show(
                 this,
                 $"동시에 녹화할 수 있는 방송은 최대 {MaxConcurrentRecordings}개입니다.\n진행 중인 녹화가 끝난 뒤 다시 시작해 주세요.",
                 "동시 녹화 수 확인",
@@ -309,7 +309,7 @@ public partial class RecordingWindow : Window
         var ffmpegExecutablePath = _toolService.FindFfmpegExecutable();
         if (executablePath is null || ffmpegExecutablePath is null)
         {
-            MessageBox.Show(this, "녹화 도구를 찾을 수 없습니다.", "녹화 도구 확인");
+            DarkMessageDialog.Show(this, "녹화 도구를 찾을 수 없습니다.", "녹화 도구 확인");
             return;
         }
 
@@ -433,7 +433,7 @@ public partial class RecordingWindow : Window
             return true;
         }
 
-        var answer = MessageBox.Show(
+        var answer = DarkMessageDialog.Show(
             this,
             "라이브 녹화에 필요한 yt-dlp와 FFmpeg를 처음 한 번 설치해야 합니다.\n지금 공식 릴리스에서 안전하게 설치할까요?",
             "녹화 도구 설치",
@@ -463,7 +463,7 @@ public partial class RecordingWindow : Window
         catch (Exception ex)
         {
             SystemStatusTextBlock.Text = "녹화 도구 설치 실패";
-            MessageBox.Show(
+            DarkMessageDialog.Show(
                 this,
                 $"녹화 도구를 설치하지 못했습니다.\n\n{ex.Message}",
                 "설치 실패",
@@ -497,16 +497,17 @@ public partial class RecordingWindow : Window
     {
         if (recording.IsActive)
         {
-            MessageBox.Show(this, "진행 중인 녹화를 먼저 중지해 주세요.", "방송 제거");
+            DarkMessageDialog.Show(this, "진행 중인 녹화를 먼저 중지해 주세요.", "방송 제거");
             return;
         }
 
-        var answer = MessageBox.Show(
+        var answer = DarkMessageDialog.Show(
             this,
             $"'{recording.DisplayName}' 방송을 목록에서 제거할까요?\n저장된 영상 파일은 삭제되지 않습니다.",
             "방송 제거",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes)
         {
             return;
@@ -526,7 +527,7 @@ public partial class RecordingWindow : Window
     {
         if (_recordings.Any(recording => recording.IsActive))
         {
-            MessageBox.Show(
+            DarkMessageDialog.Show(
                 this,
                 "녹화 중에는 저장 위치를 변경할 수 없습니다.\n진행 중인 녹화를 먼저 중지해 주세요.",
                 "저장 위치 변경",
@@ -560,7 +561,7 @@ public partial class RecordingWindow : Window
     private async void RecordingToolSettingsButton_Click(object sender, RoutedEventArgs e)
     {
         var action = _toolService.AreRequiredToolsAvailable() ? "업데이트" : "설치";
-        var answer = MessageBox.Show(
+        var answer = DarkMessageDialog.Show(
             this,
             $"녹화 도구를 최신 버전으로 {action}할까요?",
             "녹화 도구 설정",
@@ -647,7 +648,8 @@ public partial class RecordingWindow : Window
         CapacityHint.Visibility = problems ? Visibility.Collapsed : Visibility.Visible;
         StatusLight.Fill = (Brush)FindResource(problems || _lowSpace ? "Brush.Status.Warning" : "Brush.Status.Success");
         if ((_isInstalling || _isLoadingMetadata) && !problems && !_lowSpace) return;
-        SystemStatusTextBlock.Text = summary.Text +
+        var baseStatus = summary.Active == 0 && !problems ? "대기 중" : summary.Text;
+        SystemStatusTextBlock.Text = baseStatus +
             (_lowSpace ? " · 공간 부족" : summary.Active == 0 && !problems && !_toolService.AreRequiredToolsAvailable()
                 ? " · 도구 설치 필요" : "");
     }
@@ -672,17 +674,24 @@ public partial class RecordingWindow : Window
         var hasSelection = RecordingListBox.SelectedItem is RecordingSessionViewModel;
         SelectedDetailHost.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
         EmptyDetailPanel.Visibility = hasSelection ? Visibility.Collapsed : Visibility.Visible;
+        AddRecordingButton.Style = (Style)FindResource(_recordings.Count > 0 ? "Button.Primary" : "Button.Default");
     }
 
     private void RefreshDiskSpace()
     {
-        StorageStatusTextBlock.Text = _outputFolder;
+        var folderLabel = Path.GetFileName(_outputFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        StorageStatusTextBlock.Text = string.IsNullOrWhiteSpace(folderLabel) ? _outputFolder : folderLabel;
+        StorageStatusTextBlock.ToolTip = _outputFolder;
         var estimates = _monitor.Sample(DateTimeOffset.UtcNow, _outputFolder,
             _recordings.Select(r => r.LiveFile).OfType<FileSample>(), ReadSpace);
         var space = estimates[0].Space;
         DiskSpaceProgressBar.Value = space is { Total: > 0 } ? 100d * (1 - (double)space.Free / space.Total) : 0;
-        DiskSpaceTextBlock.Text = space == null ? "공간 정보 없음" : $"여유 공간 {FormatBytes(space.Free)}";
-        EstimateText.Text = string.Join(Environment.NewLine, estimates.Select(d => $"{d.Root} 녹화 가능 · {d.Remaining}"));
+        DiskSpaceTextBlock.Text = space == null ? "공간 정보 없음" : $"여유 {FormatBytes(space.Free)}";
+        var hasActive = _recordings.Any(r => r.IsActive);
+        EstimateText.Text = hasActive
+            ? string.Join(Environment.NewLine, estimates.Select(d => $"{d.Root} 녹화 가능 · {d.Remaining}"))
+            : "";
+        EstimateText.Visibility = string.IsNullOrWhiteSpace(EstimateText.Text) ? Visibility.Collapsed : Visibility.Visible;
         var low = estimates.Where(d => d.WarningLevel > 0).ToArray();
         _lowSpace = low.Length > 0;
         var warning = string.Join(Environment.NewLine, low.Select(d =>
@@ -709,7 +718,7 @@ public partial class RecordingWindow : Window
     internal void SetHighlightKey(ShortcutKey key)
     {
         _highlightKey = key;
-        HighlightButton.Content = $"★ 하이라이트 ({key.Name})";
+        HighlightButton.Content = $"하이라이트 ({key.Name})";
     }
 
     private void RecordingWindow_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -819,11 +828,11 @@ public partial class RecordingWindow : Window
         try
         {
             if (Directory.Exists(item.OutputFolder)) OpenFolder(item.OutputFolder);
-            else MessageBox.Show(this, "녹화 당시 저장 폴더를 찾을 수 없습니다.", "폴더 열기");
+            else DarkMessageDialog.Show(this, "녹화 당시 저장 폴더를 찾을 수 없습니다.", "폴더 열기");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
         {
-            MessageBox.Show(this, ex.Message, "폴더 열기");
+            DarkMessageDialog.Show(this, ex.Message, "폴더 열기");
         }
     }
 
@@ -843,7 +852,7 @@ public partial class RecordingWindow : Window
     private void RemoveHistory_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: RecordingHistoryEntry item } &&
-            MessageBox.Show(this, "이력만 삭제할까요? 녹화 파일은 그대로 유지됩니다.", "이력 삭제",
+            DarkMessageDialog.Show(this, "이력만 삭제할까요? 녹화 파일은 그대로 유지됩니다.", "이력 삭제",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
             _history.Remove(item);
     }
@@ -902,7 +911,7 @@ public partial class RecordingWindow : Window
         var jobs = _recordingTasks.Keys.ToArray();
         var completion = Task.WhenAll(_recordingTasks.Values.ToArray());
         var accepted = await _exit.PrepareAsync(jobs.Length,
-            _confirmExit ?? (count => MessageBox.Show(owner,
+            _confirmExit ?? (count => DarkMessageDialog.Show(owner,
                 $"연결·녹화·정리 중인 작업이 {count}개 있습니다.\n\n예 — 정리 후 종료\n아니요 — 계속 녹화",
                 "녹화 종료 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
                 == MessageBoxResult.Yes),
@@ -915,7 +924,7 @@ public partial class RecordingWindow : Window
                 }
                 return completion;
             },
-            message => MessageBox.Show(owner, message, "녹화 정리", MessageBoxButton.OK, MessageBoxImage.Warning));
+            message => DarkMessageDialog.Show(owner, message, "녹화 정리", MessageBoxButton.OK, MessageBoxImage.Warning));
         if (!accepted) CatalogPanel.IsEnabled = true;
         return accepted;
     }

@@ -21,6 +21,18 @@ public sealed class BrowserDataResetDialogLayoutTests
     }
 
     [Fact]
+    public void Dialog_AllowsEscapeToCancelWithoutMakingResetTheDefault()
+    {
+        var document = LoadDialogDocument();
+        var clearButton = FindButton(document, "선택 항목 초기화");
+        var cancelButton = FindButton(document, "취소");
+
+        Assert.Null(GetAttribute(clearButton, "IsDefault"));
+        Assert.Equal("True", GetAttribute(cancelButton, "IsCancel"));
+        Assert.Equal("CancelButton_Click", GetAttribute(cancelButton, "Click"));
+    }
+
+    [Fact]
     public void Dialog_WarnsAboutLoginAndPreservesAppSettings()
     {
         var document = LoadDialogDocument();

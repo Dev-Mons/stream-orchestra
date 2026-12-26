@@ -25,7 +25,7 @@ public partial class ChatPanel : UserControl
         _profiles = profiles;
         _selected = selected;
         var channels = slots.Select(s => new Channel(s, s.CurrentUrl,
-            $"{s.SlotId} · {s.ProfileGroupId} · {s.CurrentStreamName}")).ToArray();
+            $"{s.SlotId} · {s.CurrentStreamName}")).ToArray();
         foreach (var old in _channels)
         {
             if (channels.Any(c => c.Slot == old.Slot && c.Url == old.Url)) continue;

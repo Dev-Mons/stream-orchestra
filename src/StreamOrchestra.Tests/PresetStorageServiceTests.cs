@@ -290,6 +290,68 @@ public sealed class PresetStorageServiceTests : IDisposable
     }
 
     [Fact]
+    public void LoadAppState_UsesLastFocusCandidateWhenEarlierBindingsAreTaken()
+    {
+        var service = new PresetStorageService(_dataFolder);
+        File.WriteAllText(service.AppStateFilePath, """
+            {"shortcuts":{
+              "removeKey":{"virtualKey":70,"name":"F"},
+              "swapKey":{"virtualKey":71,"name":"G"},
+              "switchKey":{"virtualKey":72,"name":"H"},
+              "toggleExplorerKey":{"virtualKey":74,"name":"J"},
+              "muteAllKey":{"virtualKey":75,"name":"K"},
+              "syncModeKey":{"virtualKey":76,"name":"L"}
+            }}
+            """);
+
+        var shortcuts = service.LoadAppState()!.Shortcuts;
+
+        Assert.True(shortcuts.IsValidPermutation());
+        Assert.Equal("U", shortcuts.FocusKey.Name);
+        Assert.Equal("B", shortcuts.HighlightKey.Name);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(""" "syncModeKey":{"virtualKey":83}, """)]
+    [InlineData(""" "syncModeKey":{"virtualKey":27}, """)]
+    [InlineData(""" "syncModeKey":{"virtualKey":79}, """)]
+    [InlineData(""" "syncModeKey":{"virtualKey":80}, """)]
+    [InlineData(""" "syncModeKey":null, """)]
+    [InlineData(""" "syncModeKey":{}, """)]
+    public void LoadAppState_PreservesOtherBindingsWhenSyncCandidatesAreExhausted(string syncField)
+    {
+        var service = new PresetStorageService(_dataFolder);
+        File.WriteAllText(service.AppStateFilePath, $$"""
+            {
+              "shortcuts": {
+                {{syncField}}
+                "removeKey":{"virtualKey":83,"name":"S"},
+                "swapKey":{"virtualKey":84,"name":"T"},
+                "switchKey":{"virtualKey":89,"name":"Y"},
+                "toggleExplorerKey":{"virtualKey":85,"name":"U"},
+                "muteAllKey":{"virtualKey":73,"name":"I"},
+                "focusKey":{"virtualKey":79,"name":"O"},
+                "highlightKey":{"virtualKey":80,"name":"P"}
+              }
+            }
+            """);
+
+        var shortcuts = service.LoadAppState()!.Shortcuts;
+
+        Assert.True(shortcuts.IsValidPermutation());
+        Assert.Equal(ShortcutAction.Remove, shortcuts.GetAction('S'));
+        Assert.Equal(ShortcutAction.Swap, shortcuts.GetAction('T'));
+        Assert.Equal(ShortcutAction.Switch, shortcuts.GetAction('Y'));
+        Assert.Equal(ShortcutAction.ToggleExplorer, shortcuts.GetAction('U'));
+        Assert.Equal(ShortcutAction.MuteAll, shortcuts.GetAction('I'));
+        Assert.Equal(ShortcutAction.FocusView, shortcuts.GetAction('O'));
+        Assert.Equal(ShortcutAction.Highlight, shortcuts.GetAction('P'));
+        Assert.Equal("L", shortcuts.SyncModeKey.Name);
+        Assert.Equal(ShortcutAction.SyncMode, shortcuts.GetAction('L'));
+    }
+
+    [Fact]
     public void LoadAppState_ResetsShortcutsToDefaultsWhenKeysCollide()
     {
         var service = new PresetStorageService(_dataFolder);

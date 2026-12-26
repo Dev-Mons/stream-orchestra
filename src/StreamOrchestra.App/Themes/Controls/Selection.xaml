@@ -14,6 +14,7 @@
         <Setter Property="Padding" Value="{StaticResource Thickness.Input}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -47,6 +48,7 @@
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{StaticResource Brush.Surface.Disabled}" />
                 <Setter Property="Foreground" Value="{StaticResource Brush.Text.Disabled}" />
+                <Setter Property="Cursor" Value="Arrow" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -57,11 +59,12 @@
         <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
         <Setter Property="Foreground" Value="{StaticResource Brush.Text.Primary}" />
         <Setter Property="Background" Value="{StaticResource Brush.Surface.Input}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Input}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Control}" />
         <Setter Property="BorderThickness" Value="{StaticResource Thickness.Hairline}" />
         <Setter Property="Padding" Value="{StaticResource Thickness.Compact}" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource ComboBoxItem.Dark}" />
         <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
@@ -101,7 +104,7 @@
                                          Background="{StaticResource Brush.Surface.Transparent}"
                                          Foreground="{TemplateBinding Foreground}"
                                          CaretBrush="{StaticResource Brush.Text.Primary}"
-                                         SelectionBrush="{StaticResource Brush.Action.Primary}" SelectionOpacity="0.8"
+                                         SelectionBrush="{StaticResource Brush.Surface.TextSelection}" SelectionOpacity="0.85"
                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}">
                                     <TextBox.Template>
                                         <ControlTemplate TargetType="TextBox">
@@ -111,20 +114,23 @@
                                     </TextBox.Template>
                                 </TextBox>
                                 <Path Grid.Column="1" Margin="4,0,8,0" IsHitTestVisible="False"
-                                      VerticalAlignment="Center" Stroke="{TemplateBinding Foreground}"
+                                      VerticalAlignment="Center" Stroke="{StaticResource Brush.Text.Muted}"
                                       StrokeThickness="1.5" StrokeLineJoin="Round" Data="M 0,0 L 4,4 8,0" />
                             </Grid>
                         </Border>
                         <Border x:Name="FocusRing" Visibility="Collapsed" IsHitTestVisible="False"
-                                BorderBrush="{StaticResource Brush.Border.Focus}" BorderThickness="{StaticResource Thickness.Focus}"
-                                CornerRadius="{StaticResource Radius.Control}" />
+                                BorderBrush="{StaticResource Brush.Border.Focus}" BorderThickness="{StaticResource Thickness.Hairline}"
+                                CornerRadius="{StaticResource Radius.Control}" Opacity="0.85" />
                         <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                             <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="{StaticResource Thickness.4}"
-                                    Background="{StaticResource Brush.Surface.Panel}" CornerRadius="{StaticResource Radius.Card}"
+                                    Background="{StaticResource Brush.Surface.Elevated}" CornerRadius="{StaticResource Radius.Card}"
                                     BorderThickness="{StaticResource Thickness.Hairline}" BorderBrush="{StaticResource Brush.Border.Control}">
-                                <ScrollViewer Background="{StaticResource Brush.Surface.Panel}" Focusable="False"
+                                <Border.Effect>
+                                    <DropShadowEffect Color="Black" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.45" />
+                                </Border.Effect>
+                                <ScrollViewer Background="{StaticResource Brush.Surface.Transparent}" Focusable="False"
                                               Style="{DynamicResource ScrollViewer.Dark}"
                                               CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
                                               HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
@@ -159,6 +165,7 @@
                 <Setter Property="Foreground" Value="{StaticResource Brush.Text.Disabled}" />
                 <Setter Property="Background" Value="{StaticResource Brush.Surface.Disabled}" />
                 <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Disabled}" />
+                <Setter Property="Cursor" Value="Arrow" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -166,11 +173,11 @@
     <Style x:Key="ComboBox.Compact" TargetType="ComboBox" BasedOn="{StaticResource ComboBox.Default}">
         <Setter Property="Height" Value="28" />
         <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
-        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="Padding" Value="6,2" />
     </Style>
 
     <Style x:Key="ComboBox.Comfortable" TargetType="ComboBox" BasedOn="{StaticResource ComboBox.Default}">
-        <Setter Property="Height" Value="40" />
+        <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="{StaticResource Thickness.Input}" />
     </Style>
 
@@ -178,13 +185,14 @@
         <Setter Property="FontFamily" Value="{StaticResource Font.Family.Default}" />
         <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
         <Setter Property="Foreground" Value="{StaticResource Brush.Text.Primary}" />
-        <Setter Property="Background" Value="{StaticResource Brush.Surface.Control}" />
+        <Setter Property="Background" Value="{StaticResource Brush.Surface.Input}" />
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Control}" />
         <Setter Property="BorderThickness" Value="{StaticResource Thickness.Hairline}" />
         <Setter Property="Padding" Value="8,0,0,0" />
         <Setter Property="MinHeight" Value="{StaticResource Space.24}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -194,7 +202,7 @@
                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Small}" />
                             <Path x:Name="Mark" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                  Stroke="{StaticResource Brush.Text.OnAccent}" StrokeThickness="2" StrokeLineJoin="Round"
+                                  Stroke="{StaticResource Brush.Text.OnPrimary}" StrokeThickness="2" StrokeLineJoin="Round"
                                   Data="M 1,5 L 4,8 11,1" />
                         </Grid>
                         <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
@@ -226,11 +234,11 @@
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
                 <Setter Property="Background" Value="{StaticResource Brush.Action.Primary}" />
-                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Selected}" />
+                <Setter Property="BorderBrush" Value="{StaticResource Brush.Action.Primary}" />
             </Trigger>
             <Trigger Property="IsChecked" Value="{x:Null}">
                 <Setter Property="Background" Value="{StaticResource Brush.Action.Primary}" />
-                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Selected}" />
+                <Setter Property="BorderBrush" Value="{StaticResource Brush.Action.Primary}" />
             </Trigger>
             <MultiTrigger>
                 <MultiTrigger.Conditions>
@@ -238,6 +246,7 @@
                     <Condition Property="IsMouseOver" Value="True" />
                 </MultiTrigger.Conditions>
                 <Setter Property="Background" Value="{StaticResource Brush.Action.PrimaryHover}" />
+                <Setter Property="BorderBrush" Value="{StaticResource Brush.Action.PrimaryHover}" />
             </MultiTrigger>
             <MultiTrigger>
                 <MultiTrigger.Conditions>
@@ -248,12 +257,13 @@
             </MultiTrigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Focus}" />
-                <Setter Property="BorderThickness" Value="{StaticResource Thickness.Focus}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{StaticResource Brush.Surface.Disabled}" />
+                <Setter Property="Background" Value="{StaticResource Brush.Surface.Transparent}" />
                 <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Disabled}" />
                 <Setter Property="Foreground" Value="{StaticResource Brush.Text.Disabled}" />
+                <Setter Property="Cursor" Value="Arrow" />
+                <Setter Property="Opacity" Value="0.55" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -263,7 +273,7 @@
     <Style x:Key="CheckBox.Compact" TargetType="CheckBox" BasedOn="{StaticResource CheckBox.Default}">
         <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
         <Setter Property="MinHeight" Value="{StaticResource Space.20}" />
-        <Setter Property="Padding" Value="4,0,0,0" />
+        <Setter Property="Padding" Value="6,0,0,0" />
     </Style>
 
     <Style x:Key="RadioButton.Default" TargetType="RadioButton" BasedOn="{StaticResource Selection.ToggleBase}">
@@ -273,9 +283,9 @@
                     <DockPanel Background="{StaticResource Brush.Surface.Transparent}">
                         <Grid Width="{StaticResource Space.16}" Height="{StaticResource Space.16}" VerticalAlignment="Center">
                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Pill18}" />
-                            <Ellipse x:Name="Mark" Visibility="Collapsed" Fill="{StaticResource Brush.Text.OnAccent}"
-                                     Width="{StaticResource Space.8}" Height="{StaticResource Space.8}" />
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Full}" />
+                            <Ellipse x:Name="Mark" Visibility="Collapsed" Fill="{StaticResource Brush.Text.OnPrimary}"
+                                     Width="6" Height="6" />
                         </Grid>
                         <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -297,6 +307,6 @@
     <Style x:Key="RadioButton.Compact" TargetType="RadioButton" BasedOn="{StaticResource RadioButton.Default}">
         <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
         <Setter Property="MinHeight" Value="{StaticResource Space.20}" />
-        <Setter Property="Padding" Value="4,0,0,0" />
+        <Setter Property="Padding" Value="6,0,0,0" />
     </Style>
 </ResourceDictionary>

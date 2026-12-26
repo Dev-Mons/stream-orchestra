@@ -840,7 +840,7 @@ public partial class StreamSlotView : ISyncAudioSource
         // Grow the highlight outwards into the margin, keeping the WebView bounds unchanged.
         var selected = _isSelected && _syncMember is not null;
         SlotBorder.BorderThickness = new Thickness(selected ? 3 : 1);
-        SlotBorder.Margin = new Thickness(selected ? 2 : 4);
+        SlotBorder.Margin = new Thickness(selected ? 0 : 2);
     }
 
     public void AdjustSyncDelay(Key key, ModifierKeys modifiers)

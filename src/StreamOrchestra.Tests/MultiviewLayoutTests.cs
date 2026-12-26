@@ -235,7 +235,7 @@ public sealed class MultiviewLayoutTests(DesktopDispatcher desktop)
                     Assert.True(slot.SyncStatusPopup.IsOpen);
                     window.UpdateLayout();
                     var disabled = (Border)window.SyncStartStopButton.Template.FindName("Bd", window.SyncStartStopButton);
-                    Assert.Equal("#FF1B2532", disabled.Background.ToString());
+                    Assert.Equal("#FF151518", disabled.Background.ToString());
                     var inspect = window.Dispatcher.InvokeAsync(() =>
                     {
                         var dialog = window.OwnedWindows.OfType<SyncBatchDialog>().Single();

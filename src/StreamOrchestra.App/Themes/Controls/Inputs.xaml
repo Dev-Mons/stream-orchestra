@@ -33,8 +33,9 @@
                         </Border>
                         <Border x:Name="FocusRing" IsHitTestVisible="False" Visibility="Collapsed"
                                 BorderBrush="{StaticResource Brush.Border.Focus}"
-                                BorderThickness="{StaticResource Thickness.Focus}"
-                                CornerRadius="{StaticResource Radius.Control}" />
+                                BorderThickness="{StaticResource Thickness.Hairline}"
+                                CornerRadius="{StaticResource Radius.Control}"
+                                Opacity="0.85" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
@@ -59,8 +60,8 @@
 
     <Style x:Key="TextBox.Default" TargetType="TextBox" BasedOn="{StaticResource Input.Base}">
         <Setter Property="CaretBrush" Value="{StaticResource Brush.Text.Primary}" />
-        <Setter Property="SelectionBrush" Value="{StaticResource Brush.Action.Primary}" />
-        <Setter Property="SelectionOpacity" Value="0.8" />
+        <Setter Property="SelectionBrush" Value="{StaticResource Brush.Surface.TextSelection}" />
+        <Setter Property="SelectionOpacity" Value="0.85" />
     </Style>
 
     <Style x:Key="TextBox.Compact" TargetType="TextBox" BasedOn="{StaticResource TextBox.Default}">
@@ -69,12 +70,12 @@
     </Style>
 
     <Style x:Key="TextBox.Micro" TargetType="TextBox" BasedOn="{StaticResource TextBox.Compact}">
-        <Setter Property="Height" Value="25" />
+        <Setter Property="Height" Value="24" />
         <Setter Property="Padding" Value="4,2" />
     </Style>
 
     <Style x:Key="TextBox.Comfortable" TargetType="TextBox" BasedOn="{StaticResource TextBox.Default}">
-        <Setter Property="Height" Value="40" />
+        <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="{StaticResource Thickness.Input}" />
     </Style>
 
@@ -87,8 +88,8 @@
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
     </Style>
 
-    <Style x:Key="TextBox.Search" TargetType="TextBox" BasedOn="{StaticResource TextBox.Comfortable}">
-        <Setter Property="Height" Value="36" />
+    <Style x:Key="TextBox.Search" TargetType="TextBox" BasedOn="{StaticResource TextBox.Default}">
+        <Setter Property="Height" Value="32" />
     </Style>
 
     <Style x:Key="TextBox.Monospace" TargetType="TextBox" BasedOn="{StaticResource TextBox.Multiline}">
@@ -97,12 +98,12 @@
 
     <Style x:Key="PasswordBox.Default" TargetType="PasswordBox" BasedOn="{StaticResource Input.Base}">
         <Setter Property="CaretBrush" Value="{StaticResource Brush.Text.Primary}" />
-        <Setter Property="SelectionBrush" Value="{StaticResource Brush.Action.Primary}" />
-        <Setter Property="SelectionOpacity" Value="0.8" />
+        <Setter Property="SelectionBrush" Value="{StaticResource Brush.Surface.TextSelection}" />
+        <Setter Property="SelectionOpacity" Value="0.85" />
     </Style>
 
     <Style x:Key="PasswordBox.Comfortable" TargetType="PasswordBox" BasedOn="{StaticResource PasswordBox.Default}">
-        <Setter Property="Height" Value="40" />
+        <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="{StaticResource Thickness.Input}" />
     </Style>
 </ResourceDictionary>

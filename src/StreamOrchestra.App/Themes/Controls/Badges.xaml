@@ -20,11 +20,11 @@
     <Style x:Key="Badge.Count" TargetType="Border" BasedOn="{StaticResource Badge.Status}">
         <Setter Property="Height" Value="18" />
         <Setter Property="MinWidth" Value="18" />
-        <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill18}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource Radius.Full}" />
         <Setter Property="Padding" Value="5,0" />
         <Setter Property="Background" Value="{DynamicResource Brush.Action.Primary}" />
         <Setter Property="BorderThickness" Value="{DynamicResource Thickness.0}" />
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.OnAccent}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.OnPrimary}" />
     </Style>
 
     <Style x:Key="Badge.Live" TargetType="Border" BasedOn="{StaticResource Badge.Status}">

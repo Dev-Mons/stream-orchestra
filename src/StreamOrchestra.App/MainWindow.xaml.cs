@@ -153,6 +153,7 @@ public partial class MainWindow : Window
         };
         Deactivated += (_, _) =>
         {
+            CloseStatusToast();
             ChannelAlert.IsOpen = false;
             if (!_syncDialogOpen) ExitSyncMode();
             SetRemoveModeActive(false);
@@ -164,6 +165,8 @@ public partial class MainWindow : Window
         };
 
         // 상태 메시지가 갱신될 때마다 좌측 토스트를 잠깐 띄운다.
+        StatusToast.Opened += (_, _) => RefreshStatusToastPlacement(opened: true);
+        StatusToastSurface.SizeChanged += (_, _) => RefreshStatusToastPlacement();
         DependencyPropertyDescriptor
             .FromProperty(TextBlock.TextProperty, typeof(TextBlock))
             .AddValueChanged(StatusTextBlock, (_, _) => ShowStatusToast());
@@ -533,25 +536,143 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        choices.Children.Add(new TextBlock
+        var header = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 20) };
+        header.Children.Add(new TextBlock
         {
             Text = "화면 구성을 선택하세요",
             FontSize = (double)FindResource("Font.Size.Title"),
+            FontWeight = FontWeights.SemiBold,
             Foreground = (Brush)FindResource("Brush.Text.Primary"),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = (Thickness)FindResource("Thickness.12")
+            Margin = new Thickness(0, 0, 0, 6)
         });
-        var buttons = new WrapPanel();
-        var buttonStyle = (Style)FindResource("Button.Default");
-        var buttonMargin = (Thickness)FindResource("Thickness.4");
-        foreach (var (name, count) in new[] { ("1화면", 1), ("2분할", 2), ("2×2", 4), ("직접 만들기", 0) })
+        header.Children.Add(new TextBlock
         {
-            var button = new Button { Content = name, Style = buttonStyle, Margin = buttonMargin };
+            Text = "바로 시작할 화면 분할을 고르거나 레이아웃을 직접 구성할 수 있습니다.",
+            FontSize = (double)FindResource("Font.Size.Caption"),
+            Foreground = (Brush)FindResource("Brush.Text.Muted"),
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        choices.Children.Add(header);
+
+        var cards = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        var cardButtonStyle = (Style)FindResource("Button.Secondary");
+        var cellFill = (Brush)FindResource("Brush.Surface.ControlHover");
+        var cellBorder = (Brush)FindResource("Brush.Border.Control");
+        var labelBrush = (Brush)FindResource("Brush.Text.Primary");
+        var subBrush = (Brush)FindResource("Brush.Text.Muted");
+        foreach (var (name, desc, count) in new[]
+        {
+            ("1화면", "단독 시청", 1),
+            ("2분할", "좌우 나란히", 2),
+            ("2×2", "4개 멀티뷰", 4),
+            ("직접 만들기", "사용자 배치", 0)
+        })
+        {
+            var template = new DataTemplate();
+            var rootFactory = new FrameworkElementFactory(typeof(StackPanel));
+            rootFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+
+            var previewFactory = new FrameworkElementFactory(typeof(Grid));
+            previewFactory.SetValue(FrameworkElement.WidthProperty, 92d);
+            previewFactory.SetValue(FrameworkElement.HeightProperty, 54d);
+            previewFactory.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 10));
+
+            if (count == 1)
+            {
+                var cell = new FrameworkElementFactory(typeof(Border));
+                cell.SetValue(Border.BackgroundProperty, cellFill);
+                cell.SetValue(Border.BorderBrushProperty, cellBorder);
+                cell.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+                cell.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+                previewFactory.AppendChild(cell);
+            }
+            else if (count == 2)
+            {
+                var stack = new FrameworkElementFactory(typeof(UniformGrid));
+                stack.SetValue(UniformGrid.ColumnsProperty, 2);
+                for (var i = 0; i < 2; i++)
+                {
+                    var cell = new FrameworkElementFactory(typeof(Border));
+                    cell.SetValue(Border.BackgroundProperty, cellFill);
+                    cell.SetValue(Border.BorderBrushProperty, cellBorder);
+                    cell.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+                    cell.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+                    cell.SetValue(FrameworkElement.MarginProperty, i == 0 ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0));
+                    stack.AppendChild(cell);
+                }
+                previewFactory.AppendChild(stack);
+            }
+            else if (count == 4)
+            {
+                var grid = new FrameworkElementFactory(typeof(UniformGrid));
+                grid.SetValue(UniformGrid.RowsProperty, 2);
+                grid.SetValue(UniformGrid.ColumnsProperty, 2);
+                for (var i = 0; i < 4; i++)
+                {
+                    var cell = new FrameworkElementFactory(typeof(Border));
+                    cell.SetValue(Border.BackgroundProperty, cellFill);
+                    cell.SetValue(Border.BorderBrushProperty, cellBorder);
+                    cell.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+                    cell.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+                    cell.SetValue(FrameworkElement.MarginProperty, new Thickness(1.5));
+                    grid.AppendChild(cell);
+                }
+                previewFactory.AppendChild(grid);
+            }
+            else
+            {
+                var cell = new FrameworkElementFactory(typeof(Border));
+                cell.SetValue(Border.BackgroundProperty, (Brush)FindResource("Brush.Surface.Transparent"));
+                cell.SetValue(Border.BorderBrushProperty, cellBorder);
+                cell.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+                cell.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+                var plus = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+                plus.SetValue(System.Windows.Shapes.Path.DataProperty, (Geometry)FindResource("Icon.Plus"));
+                plus.SetValue(FrameworkElement.WidthProperty, 16d);
+                plus.SetValue(FrameworkElement.HeightProperty, 16d);
+                plus.SetValue(System.Windows.Shapes.Shape.StretchProperty, Stretch.Uniform);
+                plus.SetValue(System.Windows.Shapes.Shape.StrokeProperty, subBrush);
+                plus.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.5);
+                plus.SetValue(System.Windows.Shapes.Shape.StrokeStartLineCapProperty, PenLineCap.Round);
+                plus.SetValue(System.Windows.Shapes.Shape.StrokeEndLineCapProperty, PenLineCap.Round);
+                cell.AppendChild(plus);
+                previewFactory.AppendChild(cell);
+            }
+
+            var titleFactory = new FrameworkElementFactory(typeof(TextBlock));
+            titleFactory.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding());
+            titleFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            titleFactory.SetValue(TextBlock.ForegroundProperty, labelBrush);
+            titleFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+
+            var descFactory = new FrameworkElementFactory(typeof(TextBlock));
+            descFactory.SetValue(TextBlock.TextProperty, desc);
+            descFactory.SetValue(TextBlock.FontSizeProperty, (double)FindResource("Font.Size.Micro"));
+            descFactory.SetValue(TextBlock.ForegroundProperty, subBrush);
+            descFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            descFactory.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 3, 0, 0));
+
+            rootFactory.AppendChild(previewFactory);
+            rootFactory.AppendChild(titleFactory);
+            rootFactory.AppendChild(descFactory);
+            template.VisualTree = rootFactory;
+
+            var button = new Button
+            {
+                Content = name,
+                ContentTemplate = template,
+                Style = cardButtonStyle,
+                Width = 132,
+                Height = 132,
+                Padding = new Thickness(12, 14, 12, 12),
+                Margin = new Thickness(6)
+            };
             if (count == 0) button.Click += EditLayoutsButton_Click;
             else button.Click += (_, _) => StartLayout(count);
-            buttons.Children.Add(button);
+            cards.Children.Add(button);
         }
-        choices.Children.Add(buttons);
+        choices.Children.Add(cards);
         SlotsGrid.Children.Add(choices);
 
         // 보이는 슬롯이 하나도 없으므로 모든 슬롯의 재생을 중지한다.
@@ -688,7 +809,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var groupOptions = CreateBrowserDataGroupOptions();
+        var groupOptions = CreateBrowserDataGroupOptions(_profileService);
         var initialGroupId = _selectedSlot?.ProfileGroupId ??
             GetVisibleSlotViews().FirstOrDefault()?.ProfileGroupId ??
             _profileService.ExplorerGroup.Id;
@@ -725,7 +846,7 @@ public partial class MainWindow : Window
             var loginNotice = options.ClearSiteData
                 ? "쿠키 및 사이트 데이터가 삭제되어 이 그룹의 로그인은 풀릴 수 있습니다."
                 : "사이트 로그인 정보는 삭제하지 않았습니다.";
-            MessageBox.Show(
+            DarkMessageDialog.Show(
                 this,
                 $"{selectedGroup.DisplayName}의 선택한 브라우저 데이터를 초기화했습니다.\n\n" +
                 $"{loginNotice}\n{reloadSummary}\n\n" +
@@ -743,7 +864,7 @@ public partial class MainWindow : Window
             Trace.WriteLine(
                 $"[{DateTimeOffset.Now:O}] Browser data clear failed: Group={selectedGroup.Group.Id}, " +
                 $"DataCleared={dataCleared}, Error={ex}");
-            MessageBox.Show(
+            DarkMessageDialog.Show(
                 this,
                 $"{action}\n\n{ex.Message}",
                 "브라우저 데이터 초기화 오류",
@@ -770,7 +891,7 @@ public partial class MainWindow : Window
         CacheCleanupMenuItem.IsEnabled = false;
         try
         {
-            var groupOptions = CreateBrowserDataGroupOptions();
+            var groupOptions = CreateBrowserDataGroupOptions(_profileService);
             StatusTextBlock.Text = "브라우저 캐시 용량을 확인하는 중입니다...";
             var usageBefore = await MeasureBrowserCacheUsageAsync(groupOptions);
             var totalBefore = usageBefore.Sum(usage => usage.Bytes);
@@ -778,7 +899,7 @@ public partial class MainWindow : Window
             if (groupsToClean.Length == 0)
             {
                 StatusTextBlock.Text = "정리할 브라우저 캐시가 없습니다.";
-                MessageBox.Show(
+                DarkMessageDialog.Show(
                     this,
                     "정리할 브라우저 캐시가 없습니다.",
                     "캐시 정리",
@@ -791,14 +912,15 @@ public partial class MainWindow : Window
                 "\n",
                 groupsToClean.Select(usage =>
                     $"  {usage.Option.DisplayName}: {BrowserCacheUsageService.FormatSize(usage.Bytes)}"));
-            var confirm = MessageBox.Show(
+            var confirm = DarkMessageDialog.Show(
                 this,
                 $"브라우저 캐시 {BrowserCacheUsageService.FormatSize(totalBefore)}를 정리할까요?\n\n" +
                 $"{breakdown}\n\n" +
                 "로그인 정보와 레이아웃, 프리셋, 단축키 설정은 그대로 유지됩니다.",
                 "캐시 정리",
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+                MessageBoxImage.Question,
+                MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes)
             {
                 StatusTextBlock.Text = "캐시 정리를 취소했습니다.";
@@ -835,7 +957,7 @@ public partial class MainWindow : Window
 
             if (failures.Count == 0)
             {
-                MessageBox.Show(
+                DarkMessageDialog.Show(
                     this,
                     $"{summary}\n\n재생 중인 화면이 사용하는 캐시는 바로 다시 채워질 수 있습니다.",
                     "캐시 정리 완료",
@@ -844,7 +966,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                MessageBox.Show(
+                DarkMessageDialog.Show(
                     this,
                     $"{summary}\n\n일부 그룹은 정리하지 못했습니다.\n{string.Join("\n", failures)}",
                     "캐시 정리 오류",
@@ -856,7 +978,7 @@ public partial class MainWindow : Window
         {
             StatusTextBlock.Text = $"캐시를 정리하지 못했습니다. {ex.Message}";
             Trace.WriteLine($"[{DateTimeOffset.Now:O}] Browser cache cleanup failed: Error={ex}");
-            MessageBox.Show(
+            DarkMessageDialog.Show(
                 this,
                 $"캐시를 정리하지 못했습니다.\n\n{ex.Message}",
                 "캐시 정리 오류",
@@ -880,26 +1002,19 @@ public partial class MainWindow : Window
             .ToArray());
     }
 
-    private IReadOnlyList<BrowserDataGroupOption> CreateBrowserDataGroupOptions()
+    internal static IReadOnlyList<BrowserDataGroupOption> CreateBrowserDataGroupOptions(WebViewProfileService profiles)
     {
         var options = new List<BrowserDataGroupOption>
         {
-            new(_profileService.ExplorerGroup, "탐색 패널")
+            new(profiles.ExplorerGroup, "탐색 패널")
         };
-        var groupsById = _profileService.Groups.ToDictionary(
-            group => group.Id,
-            StringComparer.OrdinalIgnoreCase);
-
-        for (var index = 0; index < SlotProfileGroupMapping.GroupIds.Count; index++)
+        var slotsByGroup = Enumerable.Range(1, SlotProfileGroupMapping.MaxSlotCount)
+            .GroupBy(profiles.GetGroupForSlot);
+        foreach (var slots in slotsByGroup)
         {
-            var groupId = SlotProfileGroupMapping.GroupIds[index];
-            var startSlotId = index * SlotProfileGroupMapping.SlotsPerProfileGroup + 1;
-            var endSlotId = Math.Min(
-                SlotProfileGroupMapping.MaxSlotCount,
-                startSlotId + SlotProfileGroupMapping.SlotsPerProfileGroup - 1);
             options.Add(new BrowserDataGroupOption(
-                groupsById[groupId],
-                $"그룹 {groupId} ({startSlotId}~{endSlotId}번 화면)"));
+                slots.Key,
+                $"그룹 {slots.Key.Id} ({slots.First()}~{slots.Last()}번 화면)"));
         }
 
         return options;
@@ -1168,7 +1283,7 @@ public partial class MainWindow : Window
             "• 아니오: 나중에 알림\n" +
             "• 취소: 이 버전 건너뛰기";
 
-        var choice = MessageBox.Show(
+        var choice = DarkMessageDialog.Show(
             this,
             message,
             "StreamOrchestra 업데이트",
@@ -2171,16 +2286,17 @@ public partial class MainWindow : Window
     // 상태 메시지를 좌측 하단 토스트로 페이드인 후 2초 뒤 페이드아웃한다.
     private void ShowStatusToast()
     {
-        if (string.IsNullOrWhiteSpace(StatusTextBlock.Text))
+        if (_closed || !IsActive || WindowState == WindowState.Minimized || string.IsNullOrWhiteSpace(StatusTextBlock.Text))
         {
+            CloseStatusToast();
             return;
         }
 
         _statusToastTimer ??= CreateStatusToastTimer();
         _statusToastTimer.Stop();
 
-        StatusToast.Visibility = Visibility.Visible;
-        StatusToast.BeginAnimation(
+        StatusToast.IsOpen = true;
+        StatusToastSurface.BeginAnimation(
             UIElement.OpacityProperty,
             new DoubleAnimation(1, TimeSpan.FromMilliseconds(150)));
 
@@ -2206,10 +2322,40 @@ public partial class MainWindow : Window
             // 페이드아웃 중 새 메시지로 다시 떠 있으면(타이머 작동 중) 숨기지 않는다.
             if (!(_statusToastTimer?.IsEnabled ?? false))
             {
-                StatusToast.Visibility = Visibility.Collapsed;
+                CloseStatusToast();
             }
         };
-        StatusToast.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+        StatusToastSurface.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+    }
+
+    private void CloseStatusToast()
+    {
+        _statusToastTimer?.Stop();
+        StatusToast.IsOpen = false;
+        StatusToastSurface.BeginAnimation(UIElement.OpacityProperty, null);
+    }
+
+    private void RefreshStatusToastPlacement(bool opened = false)
+    {
+        if (!StatusToast.IsOpen || !MainContentGrid.IsVisible) return;
+        var inset = StatusToast.HorizontalOffset;
+        StatusToastSurface.MaxWidth = Math.Clamp(MainContentGrid.ActualWidth - 2 * inset, 0, 460);
+        StatusToast.VerticalOffset = Math.Max(0, MainContentGrid.ActualHeight - StatusToastSurface.ActualHeight - inset);
+        if (PresentationSource.FromVisual(StatusToastSurface) is not HwndSource source || source.Handle == IntPtr.Zero)
+            return;
+
+        if (opened)
+        {
+            // WPF hit testing alone doesn't pass mouse input through the layered HWND.
+            const int extendedStyle = -20, wsExTransparent = 0x20;
+            SetWindowLong(source.Handle, extendedStyle, GetWindowLong(source.Handle, extendedStyle) | wsExTransparent);
+        }
+
+        var point = MainContentGrid.PointToScreen(new Point(inset, StatusToast.VerticalOffset));
+        const uint noSize = 0x0001, noActivate = 0x0010;
+        var hwndNotTopmost = new IntPtr(-2);
+        SetWindowPos(source.Handle, hwndNotTopmost, (int)Math.Round(point.X), (int)Math.Round(point.Y),
+            0, 0, noSize | noActivate);
     }
 
     private void SelectSlot(StreamSlotView slot)
@@ -2534,6 +2680,7 @@ public partial class MainWindow : Window
     private void RefreshOverlayPlacements()
     {
         _layoutCardPresenter.RefreshPlacement();
+        RefreshStatusToastPlacement();
         if (ChannelAlert.IsOpen && ChannelAlert.PlacementTarget is { IsVisible: true } target &&
             ChannelAlert.Child is { } child && PresentationSource.FromVisual(child) is HwndSource source &&
             source.Handle != IntPtr.Zero)
@@ -2552,6 +2699,12 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
 
     // 사이드바 토글 버튼 툴팁에 현재 상태와 단축키를 함께 표시한다.
     private void UpdateExplorerToggleTooltip()
@@ -2608,6 +2761,7 @@ public partial class MainWindow : Window
         _updateCheckTimer.Stop();
         if (CanSaveSession) FlushAppStateSave();
         _closed = true;
+        CloseStatusToast();
         Chat.Reset();
         StopChannelMonitoring();
         _qualityDelay?.Cancel();
@@ -2979,6 +3133,13 @@ public partial class MainWindow : Window
         return timer;
     }
 
+    private void ToggleDiagnosticsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        DiagnosticsTextBlock.Visibility = ToggleDiagnosticsMenuItem.IsChecked
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
     private void UpdateDiagnostics()
     {
         var snapshot = _diagnosticsService.Capture();
@@ -3008,6 +3169,7 @@ public partial class MainWindow : Window
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
+        if (WindowState == WindowState.Minimized) CloseStatusToast();
         QueueAppStateSave();
         UpdateMaximizeRestoreGlyph();
         QueueRefreshOverlayPlacements();

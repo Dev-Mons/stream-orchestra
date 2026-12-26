@@ -26,6 +26,7 @@ public sealed class SavePresetDialogLayoutTests
         Assert.Equal("프리셋 저장", GetAttribute(window, "Title"));
         Assert.Equal("NoResize", GetAttribute(window, "ResizeMode"));
         Assert.Equal("CenterOwner", GetAttribute(window, "WindowStartupLocation"));
+        Assert.Equal("True", GetAttribute(cancelButton, "IsCancel"));
         Assert.Equal("CancelButton_Click", GetAttribute(cancelButton, "Click"));
     }
 

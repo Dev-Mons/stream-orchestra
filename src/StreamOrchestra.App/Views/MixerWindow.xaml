@@ -3,11 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
         infra:WindowChromeBehavior.EnableDarkTitleBar="True"
-        Width="1020" Height="520" MinWidth="640" MinHeight="300"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        Width="980" Height="420" MinWidth="640" MinHeight="280"
         Title="채널 믹서 · 재생 화질" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Brush.Surface.Window}" Foreground="{DynamicResource Brush.Text.Primary}"
-        FontFamily="{DynamicResource Font.Family.Default}" FontSize="{DynamicResource Font.Size.Caption}"
-        UseLayoutRounding="True">
+        FontFamily="{DynamicResource Font.Family.Default}" FontSize="{DynamicResource Font.Size.Caption}">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -15,37 +16,55 @@
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="Mixer.CellText" TargetType="TextBlock" BasedOn="{StaticResource Dialog.HelperText}">
                 <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+                <Setter Property="Margin" Value="0"/>
                 <Setter Property="TextWrapping" Value="NoWrap"/>
                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <DockPanel Margin="{StaticResource Thickness.12}">
-        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <CheckBox x:Name="Global" Content="전체 음소거" FontWeight="SemiBold" Click="OptionsChanged"
-                      Style="{StaticResource CheckBox.Compact}" AutomationProperties.Name="전체 음소거"
-                      VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <CheckBox x:Name="Follow" Content="선택 따라가기" Click="OptionsChanged"
-                      Style="{StaticResource CheckBox.Compact}" AutomationProperties.Name="선택 따라가기"
-                      VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <ComboBox x:Name="BackgroundGain" Width="144" SelectionChanged="OptionsChanged"
-                      Style="{StaticResource ComboBox.Compact}" AutomationProperties.Name="선택하지 않은 방송의 배경 음량"/>
-            <CheckBox x:Name="MuteNew" Content="새 방송 음소거" Click="OptionsChanged"
-                      Style="{StaticResource CheckBox.Compact}" AutomationProperties.Name="새 방송 음소거"
-                      VerticalAlignment="Center" Margin="16,0,0,0"/>
-        </WrapPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <TextBlock Text="재생 화질   선택 / 보조" VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <ComboBox x:Name="Preset" Width="208" SelectionChanged="OptionsChanged"
-                      Style="{StaticResource ComboBox.Compact}" AutomationProperties.Name="선택 및 보조 방송 재생 화질"/>
-            <TextBlock Text="일괄 화질은 메인 창의 설정 → 화질에서 변경합니다." Style="{StaticResource Dialog.HelperText}"
-                       VerticalAlignment="Center" Margin="12,0,0,0"/>
-        </DockPanel>
-        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Dialog.HelperText}" Margin="0,0,0,8"
-                   Text="소리 고정은 솔로·그룹·배경 감쇠 중에도 유지됩니다. 솔로를 끄면 그룹별 대표와 선택 설정을 따릅니다. 그룹에 대표가 없으면 모두 허용합니다."/>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource Brush.Surface.Panel}"
+                BorderBrush="{StaticResource Brush.Border.Subtle}" BorderThickness="0,0,0,1"
+                Padding="16,12">
+            <DockPanel LastChildFill="True">
+                <Border DockPanel.Dock="Right" Width="22" Height="22" CornerRadius="{StaticResource Radius.Full}"
+                        Background="{StaticResource Brush.Surface.Control}" BorderBrush="{StaticResource Brush.Border.Control}"
+                        BorderThickness="1" VerticalAlignment="Center" Margin="12,0,0,0" Cursor="Help"
+                        ToolTip="소리 고정은 솔로·그룹·배경 감쇠 중에도 유지됩니다.&#x0a;솔로를 끄면 그룹별 대표와 선택 설정을 따르며, 그룹에 대표가 없으면 모두 허용합니다.&#x0a;일괄 화질은 메인 창의 설정 → 화질에서 변경할 수 있습니다.">
+                    <TextBlock Text="?" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               FontSize="{StaticResource Font.Size.Micro}" FontWeight="SemiBold"
+                               Foreground="{StaticResource Brush.Text.Secondary}" />
+                </Border>
+                <WrapPanel VerticalAlignment="Center">
+                    <CheckBox x:Name="Global" Content="전체 음소거" FontWeight="SemiBold" Click="OptionsChanged"
+                              Style="{StaticResource CheckBox.Compact}" AutomationProperties.Name="전체 음소거"
+                              VerticalAlignment="Center" Margin="0,2,14,2"/>
+                    <CheckBox x:Name="Follow" Content="선택 따라가기" Click="OptionsChanged"
+                              Style="{StaticResource CheckBox.Compact}" AutomationProperties.Name="선택 따라가기"
+                              VerticalAlignment="Center" Margin="0,2,6,2"/>
+                    <ComboBox x:Name="BackgroundGain" Width="124" SelectionChanged="OptionsChanged"
+                              Style="{StaticResource ComboBox.Compact}" AutomationProperties.Name="선택하지 않은 방송의 배경 음량"
+                              Margin="0,2,14,2"/>
+                    <CheckBox x:Name="MuteNew" Content="새 방송 음소거" Click="OptionsChanged"
+                              Style="{StaticResource CheckBox.Compact}" AutomationProperties.Name="새 방송 음소거"
+                              VerticalAlignment="Center" Margin="0,2,14,2"/>
+                    <Border Width="1" Height="14" Background="{StaticResource Brush.Border.Subtle}" VerticalAlignment="Center" Margin="0,2,14,2" />
+                    <TextBlock Text="화질 정책" Foreground="{StaticResource Brush.Text.Secondary}"
+                               VerticalAlignment="Center" Margin="0,2,8,2"/>
+                    <ComboBox x:Name="Preset" Width="212" SelectionChanged="OptionsChanged"
+                              Style="{StaticResource ComboBox.Compact}" AutomationProperties.Name="선택 및 보조 방송 재생 화질"
+                              ToolTip="선택 / 보조 방송의 기본 화질 정책 (일괄 화질은 메인 창 설정 → 화질)"
+                              Margin="0,2,0,2"/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
         <ScrollViewer Style="{StaticResource ScrollViewer.Dark}" AutomationProperties.Name="방송별 음량 및 화질"
-                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-            <StackPanel x:Name="Rows"/>
+                      Padding="16,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+            <Border Background="{StaticResource Brush.Surface.Panel}" BorderBrush="{StaticResource Brush.Border.Subtle}"
+                    BorderThickness="1" CornerRadius="{StaticResource Radius.Card}">
+                <StackPanel x:Name="Rows"/>
+            </Border>
         </ScrollViewer>
     </DockPanel>
 </Window>

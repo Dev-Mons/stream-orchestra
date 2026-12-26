@@ -161,13 +161,7 @@ public sealed class PresetStorageService
             SyncModeKey = NormalizeShortcutKey(shortcuts.SyncModeKey)
         };
 
-        // Older settings may already use S for another action. Preserve those bindings.
-        if (normalized.GetAction(normalized.SyncModeKey.VirtualKey) != ShortcutAction.SyncMode ||
-            normalized.SyncModeKey.VirtualKey == ShortcutSettings.VkEscape)
-        {
-            var available = "STYUIO".First(key => normalized.GetAction(key) is null);
-            normalized = normalized.With(ShortcutAction.SyncMode, ShortcutKey.Create(available, available.ToString()));
-        }
+        normalized = normalized with { SyncModeKey = normalized.ResolveSyncModeKey() };
 
         if (legacyFocus is not null)
         {
