@@ -1,0 +1,178 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="Button.Base" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource Brush.Action.Secondary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Control}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Thickness.Hairline}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Default}" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <!-- StaticResource cannot see sibling dictionaries without an Application. -->
+                    <ControlTemplate.Resources>
+                        <ResourceDictionary Source="../Tokens/Shapes.xaml" />
+                    </ControlTemplate.Resources>
+                    <Grid>
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource Radius.Control}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <Border x:Name="FocusRing" IsHitTestVisible="False" Visibility="Collapsed"
+                                CornerRadius="{StaticResource Radius.Control}"
+                                BorderThickness="{DynamicResource Thickness.Focus}"
+                                BorderBrush="{DynamicResource Brush.Border.Focus}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <!-- Override even per-instance colors on the rendered border. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Disabled}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Border.Disabled}" />
+                            <Setter TargetName="Bd" Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.SecondaryHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.SecondaryPressed}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}" />
+                <Setter Property="Cursor" Value="Arrow" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.Default" TargetType="Button" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Height" Value="{DynamicResource Space.32}" />
+        <Setter Property="Padding" Value="12,0" />
+    </Style>
+
+    <Style x:Key="Button.Compact" TargetType="Button" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="10,0" />
+    </Style>
+
+    <Style x:Key="Button.Micro" TargetType="Button" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Height" Value="25" />
+        <Setter Property="MinWidth" Value="26" />
+        <Setter Property="Padding" Value="5,0" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Caption}" />
+    </Style>
+
+    <Style x:Key="Button.Comfortable" TargetType="Button" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="16,0" />
+    </Style>
+
+    <Style x:Key="Button.Large" TargetType="Button" BasedOn="{StaticResource Button.Comfortable}">
+        <Setter Property="Height" Value="46" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="Button.Primary" TargetType="Button" BasedOn="{StaticResource Button.Default}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Action.Primary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Selected}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.OnAccent}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.PrimaryHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.PrimaryPressed}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.Secondary" TargetType="Button" BasedOn="{StaticResource Button.Default}" />
+
+    <Style x:Key="Button.Danger" TargetType="Button" BasedOn="{StaticResource Button.Default}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Action.Danger}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Action.DangerBorder}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.OnAccent}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.DangerHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.DangerPressed}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.Ghost" TargetType="Button" BasedOn="{StaticResource Button.Default}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface.Transparent}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Surface.Transparent}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Surface.ControlHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Surface.ControlPressed}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.AccentTeal" TargetType="Button" BasedOn="{StaticResource Button.Compact}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Action.AccentTeal}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Action.AccentTealBorder}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.AccentTealHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Action.AccentTealPressed}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.Icon" TargetType="Button" BasedOn="{StaticResource Button.Default}">
+        <Setter Property="Width" Value="{DynamicResource Space.32}" />
+        <Setter Property="Padding" Value="{DynamicResource Thickness.0}" />
+    </Style>
+
+    <Style x:Key="Button.Icon.Toolbar" TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="{DynamicResource Thickness.0}" />
+    </Style>
+
+    <Style x:Key="Button.Icon.Navigation" TargetType="Button" BasedOn="{StaticResource Button.Icon}" />
+
+    <Style x:Key="Button.KeyCapture" TargetType="Button" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Width" Value="120" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="Button.OverlayRemove" TargetType="Button" BasedOn="{StaticResource Button.Danger}">
+        <Setter Property="Width" Value="64" />
+        <Setter Property="Height" Value="64" />
+        <Setter Property="Padding" Value="{DynamicResource Thickness.0}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface.Overlay}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Thickness.2}" />
+    </Style>
+</ResourceDictionary>

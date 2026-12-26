@@ -801,17 +801,18 @@ public partial class StreamSlotView : ISyncAudioSource
 
     private void UpdateSyncStatus(SyncRuntimeState state, SyncMemberViewState member)
     {
-        var (text, brush) = state switch
+        var (text, brushKey) = state switch
         {
-            SyncRuntimeState.Stopped => ("정지", Brushes.DeepSkyBlue),
-            SyncRuntimeState.Recovering => ("복구", Brushes.Salmon),
-            _ when member.IsTemporarilyExcluded => ("일시 제외", Brushes.Gold),
-            _ when !member.IsReady => ("신호 대기", Brushes.Gold),
-            _ when member.StatusText.StartsWith("소리 보정 유지", StringComparison.Ordinal) => ("보정 유지", Brushes.Gold),
-            _ when member.TimelineSource == SyncTimelineSource.LiveEdgeEstimate => ("추정", Brushes.Gold),
-            SyncRuntimeState.Running or SyncRuntimeState.Degraded => ("정상", Brushes.MediumSpringGreen),
-            _ => ("대기", Brushes.Gold)
+            SyncRuntimeState.Stopped => ("정지", "Brush.Status.SyncStopped"),
+            SyncRuntimeState.Recovering => ("복구", "Brush.Status.SyncRecovering"),
+            _ when member.IsTemporarilyExcluded => ("일시 제외", "Brush.Status.SyncWaiting"),
+            _ when !member.IsReady => ("신호 대기", "Brush.Status.SyncWaiting"),
+            _ when member.StatusText.StartsWith("소리 보정 유지", StringComparison.Ordinal) => ("보정 유지", "Brush.Status.SyncWaiting"),
+            _ when member.TimelineSource == SyncTimelineSource.LiveEdgeEstimate => ("추정", "Brush.Status.SyncWaiting"),
+            SyncRuntimeState.Running or SyncRuntimeState.Degraded => ("정상", "Brush.Status.SyncNormal"),
+            _ => ("대기", "Brush.Status.SyncWaiting")
         };
+        var brush = (Brush)FindResource(brushKey);
         _originalSlotBrush ??= SlotBorder.BorderBrush;
         SlotBorder.BorderBrush = SyncMemberDot.Fill = SyncStatusTextBlock.Foreground = brush;
         SyncStatusTextBlock.Text = text;

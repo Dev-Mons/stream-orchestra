@@ -1,0 +1,65 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="Dialog.HeaderBorder" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface.Dialog}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="24,20" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <Style x:Key="Dialog.FooterBorder" TargetType="Border" BasedOn="{StaticResource Dialog.HeaderBorder}">
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="Padding" Value="24,16" />
+    </Style>
+
+    <Style x:Key="Dialog.TitleText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Default}" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Title}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="Dialog.SubtitleText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Default}" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+
+    <Style x:Key="Dialog.FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Dialog.TitleText}">
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+
+    <Style x:Key="Dialog.SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource Dialog.TitleText}">
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Subtitle}" />
+        <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+
+    <Style x:Key="Dialog.HelperText" TargetType="TextBlock" BasedOn="{StaticResource Dialog.SubtitleText}">
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Caption}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+
+    <Style x:Key="Dialog.StatusText" TargetType="TextBlock" BasedOn="{StaticResource Dialog.SubtitleText}">
+        <Setter Property="Margin" Value="{DynamicResource Thickness.0}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+    </Style>
+
+    <Style x:Key="Dialog.EmptyStateContainer" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Thickness.Hairline}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+        <Setter Property="Padding" Value="{DynamicResource Thickness.24}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Muted}" />
+        <Setter Property="TextElement.FontFamily" Value="{DynamicResource Font.Family.Default}" />
+        <Setter Property="TextElement.FontSize" Value="{DynamicResource Font.Size.Body}" />
+        <Setter Property="TextBlock.TextAlignment" Value="Center" />
+    </Style>
+</ResourceDictionary>

@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using StreamOrchestra.App.Models;
@@ -93,7 +93,6 @@ public partial class RecordingWindow : Window
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _uiTimer.Tick += (_, _) => RefreshLiveState();
         Loaded += RecordingWindow_Loaded;
-        SourceInitialized += (_, _) => EnableImmersiveDarkTitleBar();
         Closing += RecordingWindow_Closing;
         Closed += RecordingWindow_Closed;
     }
@@ -646,8 +645,7 @@ public partial class RecordingWindow : Window
         var problems = summary.Problems > 0;
         ProblemsButton.Visibility = problems ? Visibility.Visible : Visibility.Collapsed;
         CapacityHint.Visibility = problems ? Visibility.Collapsed : Visibility.Visible;
-        StatusLight.Fill = problems || _lowSpace ? System.Windows.Media.Brushes.Orange :
-            (System.Windows.Media.Brush)FindResource("SuccessBrush");
+        StatusLight.Fill = (Brush)FindResource(problems || _lowSpace ? "Brush.Status.Warning" : "Brush.Status.Success");
         if ((_isInstalling || _isLoadingMetadata) && !problems && !_lowSpace) return;
         SystemStatusTextBlock.Text = summary.Text +
             (_lowSpace ? " · 공간 부족" : summary.Active == 0 && !problems && !_toolService.AreRequiredToolsAvailable()
@@ -800,7 +798,7 @@ public partial class RecordingWindow : Window
     {
         var count = _history.Items.Count(item => item.NeedsAttention);
         HistoryButton.Content = count == 0 ? "녹화 파일 이력" : $"녹화 파일 이력 · 확인 필요 {count}";
-        HistoryButton.Foreground = count == 0 ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Orange;
+        HistoryButton.Foreground = (Brush)FindResource(count == 0 ? "Brush.Text.Primary" : "Brush.Text.Warning");
         var show = HighlightPanel.Visibility == Visibility.Visible;
         HighlightHistoryButton.Content = show ? "파일 이력 보기" : $"하이라이트 보기 · {_history.Highlights.Items.Count}";
         EmptyHistory.Visibility = !show && _history.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -973,18 +971,11 @@ public partial class RecordingWindow : Window
         }
     }
 
-    private void EnableImmersiveDarkTitleBar()
+    private void ThumbnailBorder_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        try
-        {
-            var handle = new WindowInteropHelper(this).Handle;
-            var enabled = 1;
-            _ = DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
-        }
-        catch (DllNotFoundException)
-        {
-            // 구형 Windows에서는 기본 제목 표시줄을 사용한다.
-        }
+        var border = (Border)sender;
+        var radius = border.CornerRadius.TopLeft;
+        border.Clip = new RectangleGeometry(new Rect(e.NewSize), radius, radius);
     }
 
     private static string FormatBytes(long bytes)
@@ -1011,11 +1002,4 @@ public partial class RecordingWindow : Window
 
         return Path.Combine(videos, "Stream Orchestra");
     }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(
-        IntPtr windowHandle,
-        int attribute,
-        ref int attributeValue,
-        int attributeSize);
 }

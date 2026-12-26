@@ -1,0 +1,14 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <CornerRadius x:Key="Radius.None">0</CornerRadius>
+    <CornerRadius x:Key="Radius.Small">4</CornerRadius>
+    <CornerRadius x:Key="Radius.Control">6</CornerRadius>
+    <CornerRadius x:Key="Radius.Card">8</CornerRadius>
+    <CornerRadius x:Key="Radius.Large">12</CornerRadius>
+
+    <!-- Pill suffixes describe the element height in DIPs. -->
+    <CornerRadius x:Key="Radius.Pill18">9</CornerRadius>
+    <CornerRadius x:Key="Radius.Pill20">10</CornerRadius>
+    <CornerRadius x:Key="Radius.Pill24">12</CornerRadius>
+    <CornerRadius x:Key="Radius.Pill28">14</CornerRadius>
+</ResourceDictionary>

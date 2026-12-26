@@ -1,15 +1,30 @@
 <UserControl x:Class="StreamOrchestra.App.Views.ChatPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Background="#0F141B" Foreground="#F3F6FA" Focusable="False">
+             xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
+             Background="{DynamicResource Brush.Surface.Panel}"
+             Foreground="{DynamicResource Brush.Text.Primary}"
+             FontFamily="{DynamicResource Font.Family.Default}"
+             FontSize="{DynamicResource Font.Size.Body}"
+             Focusable="False">
     <UserControl.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#223044" />
-            <Setter Property="Foreground" Value="#F3F6FA" />
-            <Setter Property="BorderBrush" Value="#3A4757" />
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="Margin" Value="3,0" />
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <infra:SharedThemeDictionary />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ChatMode" TargetType="Button" BasedOn="{StaticResource Button.Compact}">
+                <Setter Property="Background" Value="{StaticResource Brush.Surface.Control}" />
+            </Style>
+            <Style x:Key="ChatMode.Selected" TargetType="Button" BasedOn="{StaticResource ChatMode}">
+                <Setter Property="Background" Value="{StaticResource Brush.Surface.Selected}" />
+                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Selected}" />
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{StaticResource Brush.Surface.SelectedHover}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
     <Grid Margin="0,8,4,4">
         <Grid.RowDefinitions>
@@ -18,52 +33,46 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <WrapPanel>
-            <TextBlock Text="채팅" FontSize="15" FontWeight="SemiBold" Margin="6,0,10,0" VerticalAlignment="Center" />
-            <Button x:Name="Follow" Content="선택 따라가기" Click="Follow_Click" ToolTip="선택한 방송의 채팅을 자동으로 표시" />
-            <Button x:Name="Pin" Content="현재 고정" Click="Pin_Click" ToolTip="다른 방송을 선택해도 현재 채팅 유지" />
-            <Button x:Name="ClosePanel" Content="닫기" AutomationProperties.Name="채팅 패널 닫기" Click="ClosePanel_Click" />
+            <TextBlock Text="채팅" FontSize="{StaticResource Font.Size.Subtitle}" FontWeight="SemiBold"
+                       Margin="4,0,8,0" VerticalAlignment="Center" />
+            <Button x:Name="Follow" Content="선택 따라가기" Style="{StaticResource ChatMode.Selected}"
+                    Margin="{StaticResource Thickness.2}" Click="Follow_Click" ToolTip="선택한 방송의 채팅을 자동으로 표시" />
+            <Button x:Name="Pin" Content="현재 고정" Style="{StaticResource ChatMode}"
+                    Margin="{StaticResource Thickness.2}" Click="Pin_Click" ToolTip="다른 방송을 선택해도 현재 채팅 유지" />
+            <Button x:Name="ClosePanel" Content="닫기" Style="{StaticResource Button.Compact}"
+                    Margin="{StaticResource Thickness.2}" AutomationProperties.Name="채팅 패널 닫기" Click="ClosePanel_Click" />
         </WrapPanel>
-        <ListBox x:Name="Tabs" Grid.Row="1" Margin="0,8" Background="Transparent" BorderThickness="0"
+        <ListBox x:Name="Tabs" Grid.Row="1" Margin="0,8" Style="{StaticResource ListBox.Surface}"
+                 Background="{StaticResource Brush.Surface.Transparent}" BorderThickness="{StaticResource Thickness.0}"
                  AutomationProperties.Name="방송별 채팅" SelectionChanged="Tabs_SelectionChanged" IsTextSearchEnabled="False"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource ListBoxItem.TabChip}">
                     <Setter Property="ToolTip" Value="{Binding Label}" />
                     <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ListBoxItem">
-                                <Border x:Name="Tab" Background="#182331" BorderThickness="1" BorderBrush="Transparent"
-                                        CornerRadius="4" Margin="2" Padding="8,5" MaxWidth="160">
-                                    <TextBlock Text="{Binding Label}" Foreground="#F3F6FA" TextTrimming="CharacterEllipsis" />
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Tab" Property="Background" Value="#2D3C4D" />
-                                    </Trigger>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="Tab" Property="Background" Value="#235987" />
-                                    </Trigger>
-                                    <Trigger Property="IsKeyboardFocused" Value="True">
-                                        <Setter TargetName="Tab" Property="BorderBrush" Value="#BCE1FF" />
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
                 </Style>
             </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
         </ListBox>
         <Grid x:Name="Pages" Grid.Row="2" />
-        <StackPanel x:Name="Notice" Grid.Row="2" Margin="16" VerticalAlignment="Center">
-            <TextBlock x:Name="Message" TextWrapping="Wrap" TextAlignment="Center" Foreground="#C7D0DA" />
-            <WrapPanel HorizontalAlignment="Center" Margin="0,14,0,0">
-                <Button x:Name="Retry" Content="다시 시도" Click="Retry_Click" />
-                <Button x:Name="Copy" Content="방송 주소 복사" Click="Copy_Click" />
-            </WrapPanel>
-        </StackPanel>
+        <Border x:Name="Notice" Grid.Row="2" Style="{StaticResource Dialog.EmptyStateContainer}"
+                Margin="{StaticResource Thickness.12}" VerticalAlignment="Center">
+            <StackPanel>
+                <TextBlock x:Name="Message" Style="{StaticResource Dialog.StatusText}" TextAlignment="Center" />
+                <WrapPanel HorizontalAlignment="Center">
+                    <Button x:Name="Retry" Content="다시 시도" Style="{StaticResource Button.Compact}"
+                            Margin="2,12,2,0" Click="Retry_Click" />
+                    <Button x:Name="Copy" Content="방송 주소 복사" Style="{StaticResource Button.Compact}"
+                            Margin="2,12,2,0" Click="Copy_Click" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

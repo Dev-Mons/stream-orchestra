@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using StreamOrchestra.App.Services;
@@ -28,6 +29,12 @@ public partial class SyncBatchDialog : Window
         _readSlots = readSlots;
         _originalReference = coordinator.ReferenceSlotId;
         Automatic.IsChecked = _originalReference is null;
+        var checkStyle = (Style)FindResource("CheckBox.Compact");
+        var radioStyle = (Style)FindResource("RadioButton.Compact");
+        var cardStyle = (Style)FindResource("Card.Surface");
+        var detailStyle = (Style)FindResource("Dialog.HelperText");
+        var secondary = (Brush)FindResource("Brush.Text.Secondary");
+        var padding = (Thickness)FindResource("Thickness.12");
         foreach (var slot in readSlots().OrderByDescending(slot => slot.VisibleSoop).ThenBy(slot => slot.SlotId))
         {
             var member = coordinator.ContainsMember(slot.SlotId);
@@ -37,15 +44,16 @@ public partial class SyncBatchDialog : Window
             var category = !slot.IsVisible ? "화면 밖" : eligible ? "SOOP" :
                 string.IsNullOrWhiteSpace(slot.StreamKey) ? "빈 칸 · 비대상" : "비SOOP · 비대상";
             var status = category + (member ? " · 포함됨" : "");
+            var name = $"{slot.SlotId}번  {slot.Name}";
             var included = new CheckBox
             {
-                Content = new TextBlock { Text = $"{slot.SlotId}번  {slot.Name}", TextTrimming = TextTrimming.CharacterEllipsis },
-                ToolTip = slot.Name, IsChecked = member, IsEnabled = eligible || member,
-                Foreground = eligible || member ? Brushes.White : Brushes.LightGray,
-                VerticalContentAlignment = VerticalAlignment.Center
+                Style = checkStyle,
+                Content = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis },
+                ToolTip = slot.Name, IsChecked = member, IsEnabled = eligible || member
             };
             var pin = new RadioButton
             {
+                Style = radioStyle, GroupName = Automatic.GroupName,
                 Content = "기준 고정", IsChecked = _originalReference == slot.SlotId,
                 IsEnabled = member, Visibility = eligible || member ? Visibility.Visible : Visibility.Collapsed
             };
@@ -56,30 +64,29 @@ public partial class SyncBatchDialog : Window
                 pin.IsEnabled = false;
             };
 
-            System.Windows.Automation.AutomationProperties.SetName(pin, $"{slot.SlotId}번 기준 고정");
+            AutomationProperties.SetName(included, $"{name} 싱크 그룹 포함");
+            AutomationProperties.SetName(pin, $"{slot.SlotId}번 기준 고정");
             var header = new DockPanel();
             DockPanel.SetDock(pin, Dock.Right);
             header.Children.Add(pin);
             var label = new TextBlock
             {
-                Text = status, Foreground = Brushes.LightSteelBlue,
-                Margin = new Thickness(6, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center
+                Text = status, Foreground = secondary,
+                Margin = new Thickness(8, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center
             };
             DockPanel.SetDock(label, Dock.Right);
             header.Children.Add(label);
             header.Children.Add(included);
             var detail = new TextBlock
             {
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(18, 5, 0, 0),
-                Foreground = Brushes.LightSteelBlue, LineHeight = 22
+                Style = detailStyle, Margin = new Thickness(20, 4, 0, 0)
             };
             var panel = new StackPanel();
             panel.Children.Add(header);
             if (member || eligible) panel.Children.Add(detail);
             Rows.Children.Add(new Border
             {
-                Child = panel, Padding = new Thickness(12), Margin = new Thickness(0, 0, 6, 5),
-                Background = new SolidColorBrush(Color.FromRgb(32, 44, 59)), CornerRadius = new CornerRadius(5)
+                Style = cardStyle, Child = panel, Padding = padding, Margin = new Thickness(0, 0, 8, 8)
             });
             _rows.Add(new Row(slot, included, pin, detail));
         }

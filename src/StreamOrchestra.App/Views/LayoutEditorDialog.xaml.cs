@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using StreamOrchestra.App.Infrastructure;
 using StreamOrchestra.App.Models;
 using StreamOrchestra.App.Services;
 
@@ -98,40 +99,30 @@ public partial class LayoutEditorDialog : Window
         _isRefreshingEditor = false;
     }
 
-    private static Button CreateLayoutCardButton(LayoutPreset layout, double width, double height, bool isSelected)
+    private Button CreateLayoutCardButton(LayoutPreset layout, double width, double height, bool isSelected)
     {
-        var button = new Button
-        {
-            Tag = layout,
-            Padding = new Thickness(8),
-            Margin = new Thickness(0, 0, 0, 8),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Background = new SolidColorBrush(Color.FromRgb(16, 24, 32)),
-            BorderBrush = isSelected
-                ? new SolidColorBrush(Color.FromRgb(243, 246, 250))
-                : new SolidColorBrush(Color.FromRgb(45, 54, 66)),
-            BorderThickness = isSelected ? new Thickness(2) : new Thickness(1),
-            Foreground = Brushes.White
-        };
-
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock
         {
             Text = layout.Name,
             FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.White,
+            Foreground = (Brush)FindResource("Brush.Text.Primary"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 0, 0, 4)
         });
         panel.Children.Add(new TextBlock
         {
             Text = $"{layout.GridColumns}x{layout.GridRows} / {layout.Slots.Count} slots",
-            Foreground = new SolidColorBrush(Color.FromRgb(185, 194, 204)),
-            FontSize = 11,
+            Foreground = (Brush)FindResource("Brush.Text.Secondary"),
+            FontSize = (double)FindResource("Font.Size.Caption"),
             Margin = new Thickness(0, 0, 0, 8)
         });
-        panel.Children.Add(LayoutPreviewBuilder.Build(layout, width, height, showSlotNumbers: false));
+        var preview = LayoutPreviewBuilder.Build(layout, double.NaN, height, showSlotNumbers: false);
+        preview.MaxWidth = width;
+        panel.Children.Add(preview);
 
-        button.Content = panel;
+        var button = LayoutCardPresenter.CreateCardShell(layout, panel, isSelected);
+        button.Margin = new Thickness(0, 0, 0, 8);
         return button;
     }
 
@@ -580,7 +571,7 @@ public partial class LayoutEditorDialog : Window
             SplitEditorHost.Content = new TextBlock
             {
                 Text = error,
-                Foreground = new SolidColorBrush(Color.FromRgb(185, 194, 204)),
+                Foreground = (Brush)FindResource("Brush.Text.Secondary"),
                 TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
@@ -635,7 +626,7 @@ public partial class LayoutEditorDialog : Window
     {
         var canvas = new Canvas
         {
-            Background = new SolidColorBrush(Color.FromRgb(5, 7, 10)),
+            Background = (Brush)FindResource("Brush.Surface.Video"),
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
@@ -752,14 +743,14 @@ public partial class LayoutEditorDialog : Window
         return new EditorSlotBounds(slot.SlotId, slot.Left, slot.Top, slot.Width, slot.Height);
     }
 
-    private static StackPanel CreateZoneButtonContent(int slotId, out TextBlock sizeTextBlock)
+    private StackPanel CreateZoneButtonContent(int slotId, out TextBlock sizeTextBlock)
     {
         var slotNumberTextBlock = new TextBlock
         {
             Text = slotId.ToString(),
-            FontSize = 24,
+            FontSize = (double)FindResource("Font.Size.Display"),
             FontWeight = FontWeights.Bold,
-            Foreground = Brushes.Black,
+            Foreground = (Brush)FindResource("Brush.Surface.Video"),
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center
         };
@@ -767,9 +758,9 @@ public partial class LayoutEditorDialog : Window
         sizeTextBlock = new TextBlock
         {
             Text = "0x0",
-            FontSize = 11,
+            FontSize = (double)FindResource("Font.Size.Caption"),
             FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.Black,
+            Foreground = (Brush)FindResource("Brush.Surface.Video"),
             Opacity = 0.78,
             Margin = new Thickness(0, 2, 0, 0),
             TextAlignment = TextAlignment.Center,
@@ -794,9 +785,7 @@ public partial class LayoutEditorDialog : Window
         var zoneBorder = new Border
         {
             Background = LayoutPreviewBuilder.GetSlotBrush(slotId),
-            BorderBrush = isSelected
-                ? new SolidColorBrush(Color.FromRgb(243, 246, 250))
-                : new SolidColorBrush(Color.FromRgb(45, 54, 66)),
+            BorderBrush = (Brush)FindResource(isSelected ? "Brush.Border.Focus" : "Brush.Border.Subtle"),
             BorderThickness = isSelected ? new Thickness(4) : new Thickness(1),
             Child = CreateZoneButtonContent(slotId, out sizeTextBlock)
         };
@@ -807,7 +796,7 @@ public partial class LayoutEditorDialog : Window
         {
             Tag = slotId,
             Cursor = Cursors.Hand,
-            Background = Brushes.Transparent,
+            Background = (Brush)FindResource("Brush.Surface.Transparent"),
             ToolTip = "클릭: 선택 (Ctrl+클릭: 다중 선택) · 마우스를 올리면 분할 핸들이 나타납니다."
         };
         container.Children.Add(zoneBorder);
@@ -837,10 +826,11 @@ public partial class LayoutEditorDialog : Window
         return panel;
     }
 
-    private static Button CreateHandleButton(string glyph, string tooltip, Action action)
+    private Button CreateHandleButton(string glyph, string tooltip, Action action)
     {
         var button = new Button
         {
+            Style = (Style)FindResource("Button.Compact"),
             Content = glyph,
             Width = 24,
             Height = 24,
@@ -848,11 +838,7 @@ public partial class LayoutEditorDialog : Window
             Margin = new Thickness(3, 0, 0, 0),
             FontSize = 13,
             FontWeight = FontWeights.Bold,
-            Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x1F, 0x29, 0x37)),
-            Foreground = new SolidColorBrush(Color.FromRgb(243, 246, 250)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(243, 246, 250)),
-            BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
+            BorderBrush = (Brush)FindResource("Brush.Border.Focus"),
             ToolTip = tooltip
         };
         button.Click += (_, e) =>
@@ -875,31 +861,30 @@ public partial class LayoutEditorDialog : Window
         _selectedZoneIds.Add(zoneId);
     }
 
-    private static Thumb CreateSplitter(bool isVertical)
+    private Thumb CreateSplitter(bool isVertical)
     {
         return new Thumb
         {
-            Background = new SolidColorBrush(Color.FromArgb(0x55, 0x9B, 0xC2, 0xCC)),
+            Background = (Brush)FindResource("Brush.Border.Focus"),
+            Opacity = 0.33,
             BorderThickness = new Thickness(0),
             Cursor = isVertical ? Cursors.SizeWE : Cursors.SizeNS,
             Template = CreateSplitterTemplate()
         };
     }
 
-    private static Thumb CreateBoundaryHandle(LayoutEditorBoundaryDirection direction, bool isIndividualHandle)
+    private Thumb CreateBoundaryHandle(LayoutEditorBoundaryDirection direction, bool isIndividualHandle)
     {
         var isVertical = direction == LayoutEditorBoundaryDirection.Vertical;
         return new Thumb
         {
             Width = BoundaryHandleSize,
             Height = BoundaryHandleSize,
-            Background = isIndividualHandle
-                ? new SolidColorBrush(Color.FromArgb(0xEE, 0xF2, 0xC9, 0x4C))
-                : new SolidColorBrush(Color.FromArgb(0xEE, 0x9B, 0xC2, 0xCC)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(243, 246, 250)),
+            Background = (Brush)FindResource(isIndividualHandle ? "Brush.Status.Warning" : "Brush.Status.Info"),
+            BorderBrush = (Brush)FindResource("Brush.Text.OnAccent"),
             BorderThickness = new Thickness(1),
             Cursor = isVertical ? Cursors.SizeWE : Cursors.SizeNS,
-            Foreground = Brushes.Black,
+            Foreground = (Brush)FindResource("Brush.Surface.Video"),
             FontSize = isVertical ? 10 : 15,
             FontWeight = FontWeights.Bold,
             ToolTip = isIndividualHandle
@@ -911,9 +896,11 @@ public partial class LayoutEditorDialog : Window
 
     private static ContextMenu CreateBoundaryDeleteContextMenu(RoutedEventHandler deleteHandler)
     {
-        var menu = new ContextMenu();
+        var menu = new ContextMenu { Resources = new SharedThemeDictionary() };
+        menu.Style = (Style)menu.FindResource("ContextMenu.Dark");
         var deleteItem = new MenuItem
         {
+            Style = (Style)menu.FindResource("MenuItem.Submenu"),
             Header = "삭제"
         };
         deleteItem.Click += deleteHandler;

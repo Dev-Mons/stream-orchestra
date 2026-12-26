@@ -1,0 +1,89 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Colors.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <SolidColorBrush x:Key="Brush.Surface.Transparent" Color="{StaticResource Color.Base.Transparent}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Video" Color="{StaticResource Color.Navy.1000}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Window" Color="{StaticResource Color.Navy.975}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Panel" Color="{StaticResource Color.Navy.925}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Dialog" Color="{StaticResource Color.Navy.950}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Card" Color="{StaticResource Color.Navy.900}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.CardHover" Color="{StaticResource Color.Navy.800}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Input" Color="{StaticResource Color.Navy.875}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.InputHover" Color="{StaticResource Color.Navy.800}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Control" Color="{StaticResource Color.Navy.850}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.ControlHover" Color="{StaticResource Color.Navy.775}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.ControlPressed" Color="{StaticResource Color.Navy.750}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Selected" Color="{StaticResource Color.Blue.900}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.SelectedHover" Color="{StaticResource Color.Blue.850}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Disabled" Color="{StaticResource Color.Slate.900}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.RowAlt" Color="{StaticResource Color.Navy.925}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Overlay" Color="{StaticResource Color.Overlay.Navy90}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.OverlayStrong" Color="{StaticResource Color.Overlay.Black70}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.OverlayAccent" Color="{StaticResource Color.Overlay.Blue90}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.CalloutInfo" Color="{StaticResource Color.Blue.950}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.CalloutWarning" Color="{StaticResource Color.Amber.950}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.CalloutDanger" Color="{StaticResource Color.Red.950}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Highlight" Color="{StaticResource Color.Amber.900}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.Schedule" Color="{StaticResource Color.Navy.825}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.SwapOverlay" Color="{StaticResource Color.Overlay.Sky20}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.BrandFallback" Color="{StaticResource Color.Blue.800}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Surface.BrandEmpty" Color="{StaticResource Color.Blue.750}" po:Freeze="True" />
+
+    <SolidColorBrush x:Key="Brush.Border.Subtle" Color="{StaticResource Color.Navy.700}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Control" Color="{StaticResource Color.Slate.600}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Input" Color="{StaticResource Color.Slate.600}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Strong" Color="{StaticResource Color.Slate.400}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Selected" Color="{StaticResource Color.Blue.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Focus" Color="{StaticResource Color.Blue.150}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Disabled" Color="{StaticResource Color.Slate.800}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Warning" Color="{StaticResource Color.Amber.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Danger" Color="{StaticResource Color.Red.400}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Info" Color="{StaticResource Color.Blue.400}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.Highlight" Color="{StaticResource Color.Amber.700}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Border.SwapOverlay" Color="{StaticResource Color.Overlay.Sky50}" po:Freeze="True" />
+
+    <SolidColorBrush x:Key="Brush.Text.Primary" Color="{StaticResource Color.Slate.50}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Secondary" Color="{StaticResource Color.Slate.200}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Muted" Color="{StaticResource Color.Slate.400}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Disabled" Color="{StaticResource Color.Slate.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.OnAccent" Color="{StaticResource Color.Base.White}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Link" Color="{StaticResource Color.Blue.250}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Warning" Color="{StaticResource Color.Amber.300}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Danger" Color="{StaticResource Color.Red.300}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Highlight" Color="{StaticResource Color.Amber.200}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Schedule" Color="{StaticResource Color.Blue.200}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.ScheduleStatus" Color="{StaticResource Color.Amber.350}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Text.Info" Color="{StaticResource Color.Blue.300}" po:Freeze="True" />
+
+    <SolidColorBrush x:Key="Brush.Action.Primary" Color="{StaticResource Color.Blue.600}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.PrimaryHover" Color="{StaticResource Color.Blue.550}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.PrimaryPressed" Color="{StaticResource Color.Blue.700}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.Secondary" Color="{StaticResource Color.Navy.850}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.SecondaryHover" Color="{StaticResource Color.Navy.775}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.SecondaryPressed" Color="{StaticResource Color.Navy.750}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.Danger" Color="{StaticResource Color.Red.700}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.DangerHover" Color="{StaticResource Color.Red.600}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.DangerPressed" Color="{StaticResource Color.Red.800}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.DangerBorder" Color="{StaticResource Color.Red.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.AccentTeal" Color="{StaticResource Color.Teal.800}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.AccentTealHover" Color="{StaticResource Color.Teal.700}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.AccentTealPressed" Color="{StaticResource Color.Teal.900}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.AccentTealBorder" Color="{StaticResource Color.Teal.600}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.CloseHover" Color="{StaticResource Color.Red.650}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Action.ClosePressed" Color="{StaticResource Color.Red.750}" po:Freeze="True" />
+
+    <SolidColorBrush x:Key="Brush.Status.Success" Color="{StaticResource Color.Green.400}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.Warning" Color="{StaticResource Color.Amber.400}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.Danger" Color="{StaticResource Color.Red.400}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.Live" Color="{StaticResource Color.Red.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.Info" Color="{StaticResource Color.Blue.300}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.Neutral" Color="{StaticResource Color.Slate.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.SyncNormal" Color="{StaticResource Color.Green.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.SyncWaiting" Color="{StaticResource Color.Amber.500}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.SyncRecovering" Color="{StaticResource Color.Red.550}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Brush.Status.SyncStopped" Color="{StaticResource Color.Slate.550}" po:Freeze="True" />
+</ResourceDictionary>

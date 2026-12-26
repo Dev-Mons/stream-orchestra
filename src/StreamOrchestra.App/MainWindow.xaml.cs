@@ -528,15 +528,25 @@ public partial class MainWindow : Window
         SlotsGrid.RowDefinitions.Clear();
         SlotsGrid.ColumnDefinitions.Clear();
 
-        var choices = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center };
-        choices.Children.Add(new TextBlock { Text = "화면 구성을 선택하세요", FontSize = 18,
-            Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(12) });
+        var choices = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        choices.Children.Add(new TextBlock
+        {
+            Text = "화면 구성을 선택하세요",
+            FontSize = (double)FindResource("Font.Size.Title"),
+            Foreground = (Brush)FindResource("Brush.Text.Primary"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = (Thickness)FindResource("Thickness.12")
+        });
         var buttons = new WrapPanel();
+        var buttonStyle = (Style)FindResource("Button.Default");
+        var buttonMargin = (Thickness)FindResource("Thickness.4");
         foreach (var (name, count) in new[] { ("1화면", 1), ("2분할", 2), ("2×2", 4), ("직접 만들기", 0) })
         {
-            var button = new Button { Content = name, Margin = new Thickness(4), Padding = new Thickness(14, 9, 14, 9),
-                Background = new SolidColorBrush(Color.FromRgb(34, 48, 68)), Foreground = Brushes.White };
+            var button = new Button { Content = name, Style = buttonStyle, Margin = buttonMargin };
             if (count == 0) button.Click += EditLayoutsButton_Click;
             else button.Click += (_, _) => StartLayout(count);
             buttons.Children.Add(button);
@@ -554,42 +564,6 @@ public partial class MainWindow : Window
 
     private void RefreshLayoutSelector()
     {
-    }
-
-    private static Button CreateLayoutSelectorButton(LayoutPreset layout, bool isSelected)
-    {
-        var button = new Button
-        {
-            Tag = layout,
-            Width = 150,
-            Height = 72,
-            Padding = new Thickness(6),
-            Margin = new Thickness(0, 0, 8, 0),
-            Background = new SolidColorBrush(Color.FromRgb(16, 24, 32)),
-            BorderBrush = isSelected
-                ? new SolidColorBrush(Color.FromRgb(243, 246, 250))
-                : new SolidColorBrush(Color.FromRgb(45, 54, 66)),
-            BorderThickness = isSelected ? new Thickness(2) : new Thickness(1),
-            Foreground = Brushes.White,
-            ToolTip = layout.Name
-        };
-
-        var panel = new DockPanel { LastChildFill = true };
-        var title = new TextBlock
-        {
-            Text = layout.Name,
-            FontSize = 11,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.White,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 0, 0, 4)
-        };
-        DockPanel.SetDock(title, Dock.Top);
-        panel.Children.Add(title);
-        panel.Children.Add(LayoutPreviewBuilder.Build(layout, 132, 44, showSlotNumbers: false));
-        button.Content = panel;
-
-        return button;
     }
 
     private void LoadWorkspacePresets()
@@ -2897,13 +2871,14 @@ public partial class MainWindow : Window
             (problems.Length > 0 ? $" · 주의 {problems.Length}" : "");
         UpdateQualityHeader();
         QualityResultsMenu.Items.Clear();
+        var itemStyle = (Style)FindResource("MenuItem.Submenu");
         if (problems.Length > 0)
         {
-            var retry = new MenuItem { Header = "미완료 칸 모두 재시도", Foreground = Brushes.Black };
+            var retry = new MenuItem { Header = "미완료 칸 모두 재시도", Style = itemStyle };
             retry.Click += async (_, _) => await Task.WhenAll(
                 problems.Select(p => p.Quality.RetryAsync(p.Result)));
             QualityResultsMenu.Items.Add(retry);
-            QualityResultsMenu.Items.Add(new Separator());
+            QualityResultsMenu.Items.Add(new Separator { Style = (Style)FindResource("Separator.Menu") });
         }
         foreach (var slot in slots)
         {
@@ -2911,7 +2886,7 @@ public partial class MainWindow : Window
             var row = new MenuItem
             {
                 Header = $"{slot.SlotId}번{(slot.Channel.QualityPin != null ? " 고정" : "")} · {result.Message}" + (result.CanRetry ? " · 재시도" : ""),
-                Foreground = Brushes.Black,
+                Style = itemStyle,
                 IsEnabled = result.CanRetry
             };
             row.Click += async (_, _) => await slot.Quality.RetryAsync(result);

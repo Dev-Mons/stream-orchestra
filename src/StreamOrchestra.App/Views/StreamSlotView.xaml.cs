@@ -19,10 +19,6 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     private const int InitialVolumePercent = 100;
     private static readonly TimeSpan NavigationTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PlaybackReadyTimeout = TimeSpan.FromSeconds(15);
-    private static readonly Brush RemoveButtonBackground = new SolidColorBrush(Color.FromArgb(224, 31, 41, 55));
-    private static readonly Brush RemoveButtonBorder = new SolidColorBrush(Color.FromRgb(243, 246, 250));
-    private static readonly Brush SelectedRemoveButtonBackground = new SolidColorBrush(Color.FromArgb(224, 185, 28, 28));
-    private static readonly Brush SelectedRemoveButtonBorder = new SolidColorBrush(Color.FromRgb(252, 165, 165));
     private const uint SetWindowPosNoSize = 0x0001;
     private const uint SetWindowPosNoMove = 0x0002;
     private const uint SetWindowPosNoZOrder = 0x0004;
@@ -33,9 +29,6 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     // 20~30%씩 바뀌는 버그가 있었다. 한 번의 물리적 스크롤에서 연달아 들어오는 이벤트
     // 묶음을 이 시간 창 안에서 한 번의 스텝으로 합쳐 설정된 증감 단위만큼만 변경되도록 한다.
     private const long WheelStepThrottleMilliseconds = 50;
-
-    private static readonly Brush SwapBorderBrush = new SolidColorBrush(Color.FromArgb(0x80, 0x15, 0xA3, 0xFF));
-    private static readonly Brush SwapHighlightBrush = new SolidColorBrush(Color.FromRgb(0xF3, 0xF6, 0xFA));
 
     private readonly WebViewProfileService _profileService;
     private readonly StreamNavigationService _navigationService;
@@ -88,17 +81,6 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     private Point? _lastRemovePopupAnchor;
     private Point? _lastSwapPopupAnchor;
     private Point? _lastVolumePopupAnchor;
-
-    // Overlay brushes are shared across slot surfaces and WPF dispatchers.
-    static StreamSlotView()
-    {
-        RemoveButtonBackground.Freeze();
-        RemoveButtonBorder.Freeze();
-        SelectedRemoveButtonBackground.Freeze();
-        SelectedRemoveButtonBorder.Freeze();
-        SwapBorderBrush.Freeze();
-        SwapHighlightBrush.Freeze();
-    }
 
     public StreamSlotView(
         SlotConfiguration configuration,
@@ -425,8 +407,16 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void SetRemoveButtonSelected(bool isSelected)
     {
-        RemoveSlotButton.Background = isSelected ? SelectedRemoveButtonBackground : RemoveButtonBackground;
-        RemoveSlotButton.BorderBrush = isSelected ? SelectedRemoveButtonBorder : RemoveButtonBorder;
+        if (isSelected)
+        {
+            RemoveSlotButton.Background = (Brush)FindResource("Brush.Action.Danger");
+            RemoveSlotButton.BorderBrush = (Brush)FindResource("Brush.Action.DangerBorder");
+        }
+        else
+        {
+            RemoveSlotButton.ClearValue(Control.BackgroundProperty);
+            RemoveSlotButton.ClearValue(Control.BorderBrushProperty);
+        }
     }
 
     /// <summary>제거 모드 키가 바뀌면 제거 버튼 툴팁의 키 안내를 갱신한다.</summary>
@@ -600,7 +590,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     {
         var canSwap = TryGetDroppedSlotId(e.Data, out var sourceSlotId) && sourceSlotId != SlotId;
         e.Effects = canSwap ? DragDropEffects.Move : DragDropEffects.None;
-        SwapOverlayBorder.BorderBrush = canSwap ? SwapHighlightBrush : SwapBorderBrush;
+        SwapOverlayBorder.BorderBrush = (Brush)FindResource(canSwap ? "Brush.Border.Focus" : "Brush.Border.SwapOverlay");
         e.Handled = true;
     }
 
@@ -624,7 +614,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void ResetSwapOverlayHighlight()
     {
-        SwapOverlayBorder.BorderBrush = SwapBorderBrush;
+        SwapOverlayBorder.BorderBrush = (Brush)FindResource("Brush.Border.SwapOverlay");
     }
 
     private async void StreamSlotView_Loaded(object sender, RoutedEventArgs e)

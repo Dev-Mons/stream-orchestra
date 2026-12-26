@@ -118,9 +118,18 @@ public partial class StreamBatchDialog : Window
         foreach (var failure in failures)
         {
             var replacement = failure.Replacing is { } old ? $" · 교체 대상 {old.StreamName} ({old.StreamUrl})" : "";
-            Corrections.Children.Add(new TextBlock { Text = $"{failure.SlotId}번 · {failure.Error}{replacement}",
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 5) });
-            var edit = new TextBox { Text = failure.Url };
+            Corrections.Children.Add(new TextBlock
+            {
+                Style = (Style)FindResource("Dialog.FieldLabel"),
+                Foreground = (System.Windows.Media.Brush)FindResource("Brush.Text.Warning"),
+                Text = $"{failure.SlotId}번 · {failure.Error}{replacement}"
+            });
+            var edit = new TextBox
+            {
+                Style = (Style)FindResource("TextBox.Default"),
+                Text = failure.Url,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
             System.Windows.Automation.AutomationProperties.SetName(edit, $"{failure.SlotId}번 주소");
             edits.Add(edit);
             Corrections.Children.Add(edit);

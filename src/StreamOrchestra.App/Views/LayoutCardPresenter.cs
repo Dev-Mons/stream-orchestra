@@ -1,10 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
+using StreamOrchestra.App.Infrastructure;
 using StreamOrchestra.App.Models;
 
 namespace StreamOrchestra.App.Views;
@@ -31,17 +33,11 @@ public enum LayoutCardMode
 /// </summary>
 public sealed class LayoutCardPresenter
 {
-    private static readonly Brush OverlayBackground = new SolidColorBrush(Color.FromArgb(235, 18, 24, 32));
-    private static readonly Brush CardBackground = new SolidColorBrush(Color.FromRgb(16, 24, 32));
-    private static readonly Brush CancelCardBackground = new SolidColorBrush(Color.FromRgb(36, 28, 28));
-    private static readonly Brush CardBorder = new SolidColorBrush(Color.FromRgb(45, 54, 66));
-    private static readonly Brush CardBorderHighlight = new SolidColorBrush(Color.FromRgb(243, 246, 250));
-    private static readonly Brush PrimaryText = Brushes.White;
-    private static readonly Brush SecondaryText = new SolidColorBrush(Color.FromRgb(185, 194, 204));
     private const uint SetWindowPosNoSize = 0x0001;
     private const uint SetWindowPosNoZOrder = 0x0004;
     private const uint SetWindowPosNoActivate = 0x0010;
 
+    private readonly SharedThemeDictionary _theme = new();
     private readonly Popup _popup;
     private readonly Border _root;
     private readonly StackPanel _cardPanel;
@@ -62,22 +58,23 @@ public sealed class LayoutCardPresenter
         _emptyMessage = new TextBlock
         {
             Text = "현재 화면 수에 맞는 레이아웃 템플릿이 없습니다.",
-            Foreground = SecondaryText,
-            FontSize = 13,
+            Foreground = (Brush)_theme["Brush.Text.Secondary"],
+            FontSize = (double)_theme["Font.Size.Body"],
             Margin = new Thickness(4, 8, 4, 8),
             Visibility = Visibility.Collapsed
         };
 
         _title = new TextBlock
         {
-            Foreground = SecondaryText,
-            FontSize = 12,
+            Foreground = (Brush)_theme["Brush.Text.Secondary"],
+            FontSize = (double)_theme["Font.Size.Caption"],
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(4, 0, 0, 6)
         };
 
         _cardScroller = new ScrollViewer
         {
+            Style = (Style)_theme["ScrollViewer.Dark"],
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _cardPanel
@@ -96,11 +93,14 @@ public sealed class LayoutCardPresenter
 
         _root = new Border
         {
-            Background = OverlayBackground,
-            BorderBrush = CardBorder,
+            Resources = _theme,
+            Background = (Brush)_theme["Brush.Surface.Overlay"],
+            BorderBrush = (Brush)_theme["Brush.Border.Subtle"],
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = contentPanel
         };
+
+        _root.SetValue(TextBlock.FontFamilyProperty, _theme["Font.Family.Default"]);
 
         _popup = new Popup
         {
@@ -223,8 +223,8 @@ public sealed class LayoutCardPresenter
             section.Children.Add(new TextBlock
             {
                 Text = $"{group.Key}화면 레이아웃",
-                Foreground = PrimaryText,
-                FontSize = 12,
+                Foreground = (Brush)_theme["Brush.Text.Primary"],
+                FontSize = (double)_theme["Font.Size.Caption"],
                 FontWeight = FontWeights.Bold,
                 Margin = new Thickness(4, 0, 0, 6)
             });
@@ -254,7 +254,7 @@ public sealed class LayoutCardPresenter
         content.Children.Add(new TextBlock
         {
             Text = "✕",
-            Foreground = PrimaryText,
+            Foreground = (Brush)_theme["Brush.Text.Primary"],
             FontSize = 28,
             FontWeight = FontWeights.Bold,
             HorizontalAlignment = HorizontalAlignment.Center
@@ -263,15 +263,15 @@ public sealed class LayoutCardPresenter
         content.Children.Add(new TextBlock
         {
             Text = "아무것도 안 함",
-            Foreground = SecondaryText,
-            FontSize = 12,
+            Foreground = (Brush)_theme["Brush.Text.Secondary"],
+            FontSize = (double)_theme["Font.Size.Caption"],
             FontWeight = FontWeights.SemiBold,
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 8, 0, 0)
         });
 
-        var card = CreateCardShell(tag: null, content: content, background: CancelCardBackground);
+        var card = CreateCardShell(tag: null, content: content);
         card.ToolTip = "레이아웃을 변경하지 않습니다.";
         WireCard(card, template: null);
         return card;
@@ -287,8 +287,8 @@ public sealed class LayoutCardPresenter
         content.Children.Add(new TextBlock
         {
             Text = "미리보기",
-            Foreground = SecondaryText,
-            FontSize = 10,
+            Foreground = (Brush)_theme["Brush.Text.Secondary"],
+            FontSize = (double)_theme["Font.Size.Caption"],
             Margin = new Thickness(0, 0, 0, 3)
         });
 
@@ -297,8 +297,8 @@ public sealed class LayoutCardPresenter
         content.Children.Add(new TextBlock
         {
             Text = template.Name,
-            Foreground = PrimaryText,
-            FontSize = 12,
+            Foreground = (Brush)_theme["Brush.Text.Primary"],
+            FontSize = (double)_theme["Font.Size.Caption"],
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 6, 0, 0)
@@ -310,8 +310,8 @@ public sealed class LayoutCardPresenter
         content.Children.Add(new TextBlock
         {
             Text = $"슬롯 {displayedSlotCount}개",
-            Foreground = SecondaryText,
-            FontSize = 11,
+            Foreground = (Brush)_theme["Brush.Text.Secondary"],
+            FontSize = (double)_theme["Font.Size.Caption"],
             Margin = new Thickness(0, 2, 0, 0)
         });
 
@@ -326,21 +326,13 @@ public sealed class LayoutCardPresenter
             content.Children.Add(new TextBlock
             {
                 Text = differenceText,
-                Foreground = playingCount > targetCount
-                    ? new SolidColorBrush(Color.FromRgb(244, 197, 106))
-                    : SecondaryText,
-                FontSize = 10,
+                Foreground = (Brush)_theme[playingCount > targetCount ? "Brush.Text.Warning" : "Brush.Text.Secondary"],
+                FontSize = (double)_theme["Font.Size.Caption"],
                 Margin = new Thickness(0, 3, 0, 0)
             });
         }
 
-        var card = CreateCardShell(tag: template, content: content, background: CardBackground);
-        if (isSelected)
-        {
-            card.BorderBrush = CardBorderHighlight;
-            card.BorderThickness = new Thickness(2);
-        }
-
+        var card = CreateCardShell(template, content, isSelected);
         card.ToolTip = isSelected
             ? $"{template.Name} · 슬롯 {displayedSlotCount}개 · 현재 레이아웃"
             : $"{template.Name} · 슬롯 {displayedSlotCount}개";
@@ -348,41 +340,70 @@ public sealed class LayoutCardPresenter
         return card;
     }
 
-    private static Button CreateCardShell(LayoutPreset? tag, UIElement content, Brush background)
+    // 편집기와 팝업 모두 Button의 입력 동작은 유지하고, 외형은 Card.Selectable에 맡긴다.
+    internal static Button CreateCardShell(LayoutPreset? tag, UIElement content, bool isSelected = false)
     {
-        return new Button
+        var surface = new Border { Child = content };
+        surface.SetResourceReference(FrameworkElement.StyleProperty, "Card.Selectable");
+        surface.SetResourceReference(Border.PaddingProperty, "Thickness.8");
+        Selector.SetIsSelected(surface, isSelected);
+        if (isSelected)
+        {
+            surface.SetResourceReference(Border.BorderThicknessProperty, "Thickness.Focus");
+        }
+
+        if (tag is null)
+        {
+            surface.SetResourceReference(Border.BackgroundProperty, "Brush.Surface.CalloutDanger");
+        }
+
+        var card = new Button
         {
             Tag = tag,
-            Content = content,
-            Padding = new Thickness(8),
-            Margin = new Thickness(0, 0, 8, 0),
-            Background = background,
-            BorderBrush = CardBorder,
-            BorderThickness = new Thickness(1),
-            Foreground = PrimaryText,
+            Content = surface,
+            Template = new ControlTemplate(typeof(Button))
+            {
+                VisualTree = new FrameworkElementFactory(typeof(ContentPresenter))
+            },
+            Cursor = Cursors.Hand,
             Focusable = true,
-            IsTabStop = true,
-            AllowDrop = true
+            IsTabStop = true
         };
+        card.IsKeyboardFocusedChanged += (_, _) =>
+        {
+            if (card.IsKeyboardFocused)
+            {
+                surface.SetResourceReference(Border.BorderBrushProperty, "Brush.Border.Focus");
+            }
+            else
+            {
+                surface.ClearValue(Border.BorderBrushProperty);
+            }
+        };
+        return card;
     }
 
     private void WireCard(Button card, LayoutPreset? template)
     {
+        var surface = (Border)card.Content;
+        var isSelected = Selector.GetIsSelected(surface);
+        card.Margin = new Thickness(0, 0, 8, 0);
+        card.AllowDrop = true;
         card.Click += (_, _) => CardChosen?.Invoke(template, null);
-        card.DragEnter += (_, e) => OnCardDragOver(card, e);
-        card.DragOver += (_, e) => OnCardDragOver(card, e);
-        card.DragLeave += (_, _) => card.BorderBrush = CardBorder;
+        card.DragEnter += (_, e) => OnCardDragOver(surface, e);
+        card.DragOver += (_, e) => OnCardDragOver(surface, e);
+        card.DragLeave += (_, _) => Selector.SetIsSelected(surface, isSelected);
         card.Drop += (_, e) =>
         {
-            card.BorderBrush = CardBorder;
+            Selector.SetIsSelected(surface, isSelected);
             CardChosen?.Invoke(template, e.Data);
             e.Handled = true;
         };
     }
 
-    private static void OnCardDragOver(Button card, DragEventArgs e)
+    private static void OnCardDragOver(Border surface, DragEventArgs e)
     {
-        card.BorderBrush = CardBorderHighlight;
+        Selector.SetIsSelected(surface, true);
         e.Effects = DragDropEffects.Copy;
         e.Handled = true;
     }

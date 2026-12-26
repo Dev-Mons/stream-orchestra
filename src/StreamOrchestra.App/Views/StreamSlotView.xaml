@@ -3,16 +3,26 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              mc:Ignorable="d"
+             FontFamily="{DynamicResource Font.Family.Default}"
+             FontSize="{DynamicResource Font.Size.Body}"
              d:DesignHeight="240"
              d:DesignWidth="360">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <infra:SharedThemeDictionary />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <Border x:Name="SlotBorder"
-            Margin="4"
-            BorderBrush="#2D3642"
-            BorderThickness="1"
-            Background="#0F141B"
+            Margin="{StaticResource Thickness.4}"
+            BorderBrush="{StaticResource Brush.Border.Subtle}"
+            BorderThickness="{StaticResource Thickness.Hairline}"
+            Background="{StaticResource Brush.Surface.Window}"
             AllowDrop="True"
             DragOver="SlotBorder_DragOver"
             Drop="SlotBorder_Drop"
@@ -21,36 +31,36 @@
             PreviewMouseWheel="SlotBorder_PreviewMouseWheel">
         <Grid>
             <Grid x:Name="BrowserHost"
-                  Background="#05070A">
+                  Background="{StaticResource Brush.Surface.Video}">
                 <wv2:WebView2 x:Name="Browser"
                               AllowExternalDrop="True"
                               PreviewMouseLeftButtonDown="SlotBorder_PreviewMouseLeftButtonDown"
                               MouseMove="SlotBorder_MouseMove"
                               PreviewMouseWheel="SlotBorder_PreviewMouseWheel" />
                 <Border x:Name="InitializationOverlay"
-                        Background="#05070A">
+                        Background="{StaticResource Brush.Surface.Video}">
                     <StackPanel HorizontalAlignment="Center"
                                 VerticalAlignment="Center">
                         <TextBlock x:Name="InitializationTextBlock"
                                    Text="WebView2를 준비하는 중입니다…"
-                                   Foreground="#B9C2CC"
+                                   Foreground="{StaticResource Brush.Text.Secondary}"
                                    HorizontalAlignment="Center" />
                         <TextBlock x:Name="ProfilePathTextBlock"
-                                   Foreground="#788492"
-                                   FontSize="11"
+                                   Foreground="{StaticResource Brush.Text.Muted}"
+                                   FontSize="{StaticResource Font.Size.Caption}"
                                    TextAlignment="Center"
                                    Margin="10,6,10,0" />
                     </StackPanel>
                 </Border>
             </Grid>
-            <Border x:Name="RestoreFailure" Visibility="Collapsed" Background="#101720">
+            <Border x:Name="RestoreFailure" Visibility="Collapsed" Background="{StaticResource Brush.Surface.Dialog}">
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="RestoreFailureText" Foreground="#FAFAFA" TextAlignment="Center"
-                               TextTrimming="CharacterEllipsis" Margin="8"/>
+                    <TextBlock x:Name="RestoreFailureText" Foreground="{StaticResource Brush.Text.Primary}" TextAlignment="Center"
+                               TextTrimming="CharacterEllipsis" Margin="{StaticResource Thickness.8}"/>
                     <TextBlock HorizontalAlignment="Center" Padding="6">
-                        <Hyperlink Foreground="#9FD5FF" Click="RetryRestore_Click">다시 시도</Hyperlink>
+                        <Hyperlink Foreground="{StaticResource Brush.Text.Link}" Click="RetryRestore_Click">다시 시도</Hyperlink>
                         <Run Text="    "/>
-                        <Hyperlink Foreground="#E0E6EE" Click="ClearRestore_Click">비우기</Hyperlink>
+                        <Hyperlink Foreground="{StaticResource Brush.Text.Secondary}" Click="ClearRestore_Click">비우기</Hyperlink>
                     </TextBlock>
                 </StackPanel>
             </Border>
@@ -62,46 +72,34 @@
                               IsHitTestVisible="False"
                               Focusable="False">
                 <Border x:Name="VolumeIndicatorOverlay"
-                        Background="#B3000000"
-                        Padding="12,6"
-                        CornerRadius="8">
-                    <TextBlock x:Name="VolumeIndicatorTextBlock"
-                               Text="100%"
-                               Foreground="#FAFAFA"
-                               FontSize="24"
-                               FontWeight="Bold"/>
+                        Style="{StaticResource VolumeMiniOverlay.Surface}">
+                    <TextBlock x:Name="VolumeIndicatorTextBlock" Text="100%"/>
                 </Border>
             </primitives:Popup>
             <primitives:Popup x:Name="SyncStatusPopup"
                               PlacementTarget="{Binding ElementName=SlotBorder}"
                               Placement="Relative" HorizontalOffset="8" VerticalOffset="8"
                               AllowsTransparency="True" StaysOpen="True" IsHitTestVisible="True">
-                <Border x:Name="SyncStatusBorder" Background="#E6101823" BorderBrush="#805E7187"
-                        BorderThickness="1" Padding="6,4" CornerRadius="7"
+                <Border x:Name="SyncStatusBorder" Style="{StaticResource Card.Overlay}"
+                        BorderBrush="{StaticResource Brush.Border.Control}"
+                        BorderThickness="{StaticResource Thickness.Hairline}" Padding="6,4"
                         PreviewMouseLeftButtonDown="SyncControls_PreviewMouseLeftButtonDown"
                         PreviewMouseWheel="SyncControls_PreviewMouseWheel">
                     <Border.Resources>
-                        <Style TargetType="Button">
-                            <Setter Property="Height" Value="25" />
-                            <Setter Property="MinWidth" Value="26" />
+                        <Style TargetType="Button" BasedOn="{StaticResource Button.Micro}">
                             <Setter Property="Margin" Value="1,0" />
-                            <Setter Property="Padding" Value="5,0" />
-                            <Setter Property="Background" Value="#263748" />
-                            <Setter Property="BorderBrush" Value="#465B70" />
-                            <Setter Property="Foreground" Value="#F3F6FA" />
-                            <Setter Property="FontSize" Value="12" />
-                            <Setter Property="Cursor" Value="Hand" />
                         </Style>
                     </Border.Resources>
                     <StackPanel>
                         <DockPanel>
                             <Button x:Name="SyncAddButton" DockPanel.Dock="Right" Content="+ 싱크 추가"
-                                    Background="#215C96" Click="SyncAddButton_Click" />
+                                    BorderBrush="{StaticResource Brush.Border.Selected}" Click="SyncAddButton_Click" />
                             <StackPanel x:Name="SyncStatusPanel" Orientation="Horizontal" Margin="2,0,7,0">
                                 <Ellipse x:Name="SyncMemberDot" Width="7" Height="7" Margin="0,0,4,0" />
-                                <TextBlock x:Name="SyncStatusTextBlock" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SyncStatusTextBlock" FontSize="{StaticResource Font.Size.Caption}" VerticalAlignment="Center" />
                             </StackPanel>
-                            <TextBlock x:Name="SyncStreamName" Foreground="#F3F6FA" FontWeight="SemiBold"
+                            <TextBlock x:Name="SyncStreamName" Foreground="{StaticResource Brush.Text.Primary}" FontWeight="SemiBold"
+                                       FontSize="{StaticResource Font.Size.Caption}"
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                         <Viewbox x:Name="SyncDelayControls" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
@@ -109,14 +107,13 @@
                                 <Button Content="-0.5" Tag="-500" Click="SyncStep_Click" />
                                 <Button Content="-0.1" Tag="-100" Click="SyncStep_Click" />
                                 <TextBox x:Name="SyncDelayInput" Width="54" Margin="2,0" TextAlignment="Center"
-                                         Background="#0F1722" Foreground="White" CaretBrush="White" BorderBrush="#526A84"
-                                         VerticalContentAlignment="Center" ToolTip="추가 지연(초) · -60 ~ 60"
+                                         Style="{StaticResource TextBox.Micro}" ToolTip="추가 지연(초) · -60 ~ 60"
                                          AutomationProperties.Name="추가 지연 초" KeyDown="SyncDelayInput_KeyDown"
                                          LostKeyboardFocus="SyncDelayInput_LostKeyboardFocus" />
                                 <Button Content="+0.1" Tag="100" Click="SyncStep_Click" />
                                 <Button Content="+0.5" Tag="500" Click="SyncStep_Click" />
                                 <Button Content="↺" ToolTip="0초로 초기화" Click="SyncReset_Click" />
-                                <Button Content="✕" Foreground="#FFADB6" ToolTip="싱크 그룹에서 제거" Click="SyncRemove_Click" />
+                                <Button Content="✕" Foreground="{StaticResource Brush.Text.Danger}" ToolTip="싱크 그룹에서 제거" Click="SyncRemove_Click" />
                             </StackPanel>
                         </Viewbox>
                     </StackPanel>
@@ -130,18 +127,12 @@
                               Focusable="False"
                               StaysOpen="True">
                 <Button x:Name="RemoveSlotButton"
-                        Width="64"
-                        Height="64"
-                        Padding="0"
-                        Background="#E01F2937"
-                        BorderBrush="#F3F6FA"
-                        BorderThickness="2"
-                        Foreground="#F3F6FA"
+                        Style="{StaticResource Button.OverlayRemove}"
                         ToolTip="이 화면 제거 (Ctrl)"
                         Click="RemoveSlotButton_Click">
                     <Image Source="/Assets/delete-icon.png"
-                           Width="32"
-                           Height="32"
+                           Width="{StaticResource Space.32}"
+                           Height="{StaticResource Space.32}"
                            Stretch="Uniform" />
                 </Button>
             </primitives:Popup>
@@ -155,9 +146,9 @@
                 <Border x:Name="SwapOverlayBorder"
                         Width="{Binding ActualWidth, ElementName=SlotBorder}"
                         Height="{Binding ActualHeight, ElementName=SlotBorder}"
-                        Background="#3315A3FF"
-                        BorderBrush="#8015A3FF"
-                        BorderThickness="2"
+                        Background="{StaticResource Brush.Surface.SwapOverlay}"
+                        BorderBrush="{StaticResource Brush.Border.SwapOverlay}"
+                        BorderThickness="{StaticResource Thickness.2}"
                         Cursor="SizeAll"
                         AllowDrop="True"
                         PreviewMouseLeftButtonDown="SwapOverlay_PreviewMouseLeftButtonDown"
@@ -167,20 +158,20 @@
                         Drop="SwapOverlay_Drop">
                     <Border HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Background="#B3000000"
-                            CornerRadius="6"
+                            Background="{StaticResource Brush.Surface.OverlayStrong}"
+                            CornerRadius="{StaticResource Radius.Control}"
                             Padding="14,10"
                             IsHitTestVisible="False">
                         <StackPanel>
                             <TextBlock Text="⇄"
-                                       Foreground="#F3F6FA"
-                                       FontSize="30"
+                                       Foreground="{StaticResource Brush.Text.Primary}"
+                                       FontSize="{StaticResource Font.Size.Display}"
                                        FontWeight="Bold"
                                        HorizontalAlignment="Center" />
                             <TextBlock x:Name="SwapModeLabel"
                                        Text="드래그하여 위치 교체 (Shift)"
-                                       Foreground="#F3F6FA"
-                                       FontSize="12"
+                                       Foreground="{StaticResource Brush.Text.Primary}"
+                                       FontSize="{StaticResource Font.Size.Caption}"
                                        Margin="0,4,0,0"
                                        HorizontalAlignment="Center" />
                         </StackPanel>

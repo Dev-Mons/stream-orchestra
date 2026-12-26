@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using StreamOrchestra.App.Infrastructure;
 using StreamOrchestra.App.Models;
 using StreamOrchestra.App.Services;
 
@@ -16,9 +17,11 @@ public static class LayoutGridRenderer
         LayoutPreset layout,
         IReadOnlyDictionary<int, StreamSlotView> slotsById)
     {
+        var theme = new SharedThemeDictionary();
         var canvas = new LayoutCanvas
         {
-            Background = new SolidColorBrush(Color.FromRgb(5, 7, 10)),
+            Resources = theme,
+            Background = (Brush)theme["Brush.Surface.Video"],
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
@@ -29,7 +32,7 @@ public static class LayoutGridRenderer
         {
             FrameworkElement child = slotsById.TryGetValue(slot.SlotId, out var slotView)
                 ? PrepareSlotView(slotView)
-                : CreateMissingSlotPlaceholder(slot.SlotId);
+                : CreateMissingSlotPlaceholder(slot.SlotId, theme);
 
             canvas.Children.Add(child);
             placements.Add((child, LayoutSlotBoundsCalculator.GetBounds(layout, slot)));
@@ -91,18 +94,17 @@ public static class LayoutGridRenderer
         return slotView;
     }
 
-    private static Border CreateMissingSlotPlaceholder(int slotId)
+    private static Border CreateMissingSlotPlaceholder(int slotId, ResourceDictionary theme)
     {
         return new Border
         {
-            Margin = new Thickness(4),
-            Background = new SolidColorBrush(Color.FromRgb(15, 20, 27)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(45, 54, 66)),
-            BorderThickness = new Thickness(1),
+            Style = (Style)theme["Card.Surface"],
+            Margin = (Thickness)theme["Thickness.4"],
+            Padding = (Thickness)theme["Thickness.0"],
             Child = new TextBlock
             {
                 Text = $"{slotId}번 화면을 찾을 수 없습니다.",
-                Foreground = Brushes.White,
+                Foreground = (Brush)theme["Brush.Text.Primary"],
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             }

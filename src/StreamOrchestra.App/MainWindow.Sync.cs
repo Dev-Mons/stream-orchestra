@@ -260,7 +260,7 @@ public partial class MainWindow
         try
         {
             SyncAudioAlignmentCheckBox.IsChecked = _syncCoordinator.IsAudioAlignmentEnabled;
-            SyncStatusDot.Fill = CreateSyncStateBrush(state.RuntimeState);
+            SyncStatusDot.Fill = GetSyncStateBrush(state.RuntimeState);
             SyncStartStopButton.Content = state.IsEnabled ? "정지" : "시작";
             SyncStartStopButton.IsEnabled = state.IsEnabled || state.Members.Count >= 2;
             SyncGroupStateText.Text = FormatRuntimeState(state.RuntimeState);
@@ -337,16 +337,15 @@ public partial class MainWindow
         }
     }
 
-    private static Brush CreateSyncStateBrush(SyncRuntimeState state)
+    private Brush GetSyncStateBrush(SyncRuntimeState state)
     {
-        return state switch
+        return (Brush)FindResource(state switch
         {
-            SyncRuntimeState.Running => new SolidColorBrush(Color.FromRgb(55, 190, 120)),
-            SyncRuntimeState.Recovering => new SolidColorBrush(Color.FromRgb(225, 80, 80)),
-            SyncRuntimeState.Preparing or SyncRuntimeState.Waiting or SyncRuntimeState.Degraded =>
-                new SolidColorBrush(Color.FromRgb(234, 179, 72)),
-            _ => new SolidColorBrush(Color.FromRgb(105, 117, 134))
-        };
+            SyncRuntimeState.Running => "Brush.Status.SyncNormal",
+            SyncRuntimeState.Recovering => "Brush.Status.SyncRecovering",
+            SyncRuntimeState.Preparing or SyncRuntimeState.Waiting or SyncRuntimeState.Degraded => "Brush.Status.SyncWaiting",
+            _ => "Brush.Status.SyncStopped"
+        });
     }
 
     private static string FormatRuntimeState(SyncRuntimeState state)

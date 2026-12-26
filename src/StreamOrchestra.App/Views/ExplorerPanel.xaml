@@ -3,48 +3,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:infra="clr-namespace:StreamOrchestra.App.Infrastructure"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              mc:Ignorable="d"
+             Background="{DynamicResource Brush.Surface.Panel}"
+             Foreground="{DynamicResource Brush.Text.Primary}"
+             FontFamily="{DynamicResource Font.Family.Default}"
+             FontSize="{DynamicResource Font.Size.Body}"
              d:DesignHeight="800"
              d:DesignWidth="360">
     <UserControl.Resources>
-        <!-- 주소창 옆 탐색 아이콘 버튼: 어두운 패널 톤에 맞춘 사각 아이콘 버튼 -->
-        <Style x:Key="NavIconButton" TargetType="Button">
-            <Setter Property="Width" Value="32" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="Background" Value="#1B2531" />
-            <Setter Property="BorderBrush" Value="#2D3642" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="SnapsToDevicePixels" Value="True" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#243140" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3A4757" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2D3C4D" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4A5A6E" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <infra:SharedThemeDictionary />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Background="#0F141B">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -53,18 +28,26 @@
 
         <Border x:Name="ExplorerDragSource"
                 Grid.Row="0"
-                Background="#17202A"
-                BorderBrush="#2D3642"
+                Background="{StaticResource Brush.Surface.Card}"
+                BorderBrush="{StaticResource Brush.Border.Subtle}"
                 BorderThickness="0,0,0,1"
-                Padding="8"
+                Padding="{StaticResource Thickness.8}"
                 Cursor="Hand"
                 ToolTip="클릭하여 열 위치 선택 · 우클릭으로 내 채널 관리 · 화면으로 드래그"
                 PreviewMouseLeftButtonDown="ExplorerDragSource_PreviewMouseLeftButtonDown"
                 MouseLeftButtonUp="ExplorerDragSource_MouseLeftButtonUp"
                 MouseMove="ExplorerDragSource_MouseMove">
             <Border.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="내 채널과 합방 묶음…" Click="Channels_Click"/>
+                <ContextMenu Style="{StaticResource ContextMenu.Dark}">
+                    <ContextMenu.Resources>
+                        <ResourceDictionary>
+                            <ResourceDictionary.MergedDictionaries>
+                                <infra:SharedThemeDictionary />
+                            </ResourceDictionary.MergedDictionaries>
+                        </ResourceDictionary>
+                    </ContextMenu.Resources>
+                    <MenuItem Header="내 채널과 합방 묶음…" Style="{StaticResource MenuItem.Submenu}"
+                              Click="Channels_Click" />
                 </ContextMenu>
             </Border.ContextMenu>
             <Grid>
@@ -74,15 +57,15 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0"
                            Text="SOOP 탐색"
-                           Foreground="#F3F6FA"
+                           Foreground="{StaticResource Brush.Text.Primary}"
                            FontWeight="SemiBold" />
-                <TextBlock Grid.Column="1" Text="화면에 열기…" Foreground="#A5D7FF"/>
+                <TextBlock Grid.Column="1" Text="화면에 열기…" Foreground="{StaticResource Brush.Text.Link}" />
             </Grid>
         </Border>
 
         <Border Grid.Row="1"
-                Background="#101820"
-                Padding="8">
+                Background="{StaticResource Brush.Surface.Panel}"
+                Padding="{StaticResource Thickness.8}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -91,7 +74,7 @@
                 <StackPanel Grid.Column="0"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Button Style="{StaticResource NavIconButton}"
+                    <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,6,0"
                             ToolTip="뒤로"
                             Click="BackButton_Click">
                         <Image Source="/Assets/arrow-back.png"
@@ -99,7 +82,7 @@
                                Height="18"
                                Stretch="Uniform" />
                     </Button>
-                    <Button Style="{StaticResource NavIconButton}"
+                    <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,6,0"
                             ToolTip="이동"
                             Click="GoButton_Click">
                         <Image Source="/Assets/arrow-forward.png"
@@ -107,7 +90,7 @@
                                Height="18"
                                Stretch="Uniform" />
                     </Button>
-                    <Button Style="{StaticResource NavIconButton}"
+                    <Button Style="{StaticResource Button.Icon.Navigation}" Margin="0,0,6,0"
                             ToolTip="새로고침"
                             Click="RefreshButton_Click">
                         <Image Source="/Assets/refresh.png"
@@ -118,8 +101,7 @@
                 </StackPanel>
                 <TextBox x:Name="ExplorerUrlTextBox"
                          Grid.Column="1"
-                         Height="32"
-                         VerticalContentAlignment="Center"
+                         Style="{StaticResource TextBox.Default}"
                          Text="https://www.sooplive.co.kr"
                          DataObject.Pasting="ExplorerUrlTextBox_Pasting"
                          KeyDown="ExplorerUrlTextBox_KeyDown" />
@@ -128,23 +110,25 @@
 
         <Grid x:Name="BrowserHost"
               Grid.Row="2"
-              Background="#05070A">
+              Background="{StaticResource Brush.Surface.Video}">
             <wv2:WebView2 x:Name="Browser" />
             <Border x:Name="InitializationOverlay"
-                    Background="#05070A">
+                    Background="{StaticResource Brush.Surface.Video}">
                 <StackPanel HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Margin="12">
+                            Margin="{StaticResource Thickness.12}">
                     <TextBlock x:Name="InitializationTextBlock"
                                Text="탐색 패널을 준비하는 중입니다…"
-                               Foreground="#B9C2CC"
+                               Foreground="{StaticResource Brush.Text.Secondary}"
+                               TextWrapping="Wrap"
                                HorizontalAlignment="Center"
                                TextAlignment="Center" />
                     <TextBlock x:Name="ProfilePathTextBlock"
-                               Foreground="#788492"
-                               FontSize="11"
+                               Foreground="{StaticResource Brush.Text.Muted}"
+                               FontSize="{StaticResource Font.Size.Caption}"
+                               TextWrapping="Wrap"
                                TextAlignment="Center"
-                               Margin="0,6,0,0" />
+                               Margin="0,8,0,0" />
                 </StackPanel>
             </Border>
         </Grid>

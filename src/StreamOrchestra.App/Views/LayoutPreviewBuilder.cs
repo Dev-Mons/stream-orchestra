@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using StreamOrchestra.App.Infrastructure;
 using StreamOrchestra.App.Models;
 using StreamOrchestra.App.Services;
 
@@ -8,25 +9,31 @@ namespace StreamOrchestra.App.Views;
 
 public static class LayoutPreviewBuilder
 {
-    private static readonly string[] SlotColorValues =
-    [
-        "#2F80ED",
-        "#EB5757",
-        "#27AE60",
-        "#F2C94C",
-        "#9B51E0",
-        "#56CCF2",
-        "#F2994A",
-        "#6FCF97",
-        "#BB6BD9",
-        "#219653",
-        "#2D9CDB",
-        "#F24E1E",
-        "#BDBDBD",
-        "#00A896",
-        "#FF6B6B",
-        "#7B61FF"
-    ];
+    private static readonly Brush[] SlotBrushes = new Brush[16];
+    private static readonly Brush VideoBrush;
+    private static readonly Brush SlotBorderBrush;
+
+    static LayoutPreviewBuilder()
+    {
+        var theme = new SharedThemeDictionary();
+        VideoBrush = GetFrozenBrush("Brush.Surface.Video");
+        SlotBorderBrush = GetFrozenBrush("Brush.Border.Focus");
+        for (var i = 0; i < SlotBrushes.Length; i++)
+        {
+            SlotBrushes[i] = GetFrozenBrush($"Slot.{i + 1:00}");
+        }
+
+        Brush GetFrozenBrush(string key)
+        {
+            var brush = (Brush)theme[key];
+            if (!brush.IsFrozen)
+            {
+                brush.Freeze();
+            }
+
+            return brush;
+        }
+    }
 
     public static FrameworkElement Build(LayoutPreset layout, double width, double height, bool showSlotNumbers)
     {
@@ -36,7 +43,7 @@ public static class LayoutPreviewBuilder
         {
             Width = surfaceWidth,
             Height = surfaceHeight,
-            Background = new SolidColorBrush(Color.FromRgb(5, 7, 10))
+            Background = VideoBrush
         };
 
         foreach (var slot in layout.Slots.OrderBy(slot => slot.SlotId))
@@ -46,7 +53,7 @@ public static class LayoutPreviewBuilder
             {
                 Margin = new Thickness(3),
                 Background = GetSlotBrush(slot.SlotId),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(220, 243, 246, 250)),
+                BorderBrush = SlotBorderBrush,
                 BorderThickness = new Thickness(1)
             };
 
@@ -55,7 +62,7 @@ public static class LayoutPreviewBuilder
                 border.Child = new TextBlock
                 {
                     Text = slot.SlotId.ToString(),
-                    Foreground = Brushes.Black,
+                    Foreground = VideoBrush,
                     FontWeight = FontWeights.Bold,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
@@ -80,8 +87,6 @@ public static class LayoutPreviewBuilder
 
     public static Brush GetSlotBrush(int slotId)
     {
-        var converter = new BrushConverter();
-        return (Brush)(converter.ConvertFromString(SlotColorValues[(slotId - 1) % SlotColorValues.Length])
-                       ?? Brushes.SteelBlue);
+        return SlotBrushes[(slotId - 1) % SlotBrushes.Length];
     }
 }

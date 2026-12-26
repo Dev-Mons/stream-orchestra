@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.App.Views;
@@ -102,8 +101,10 @@ public partial class ChatPanel : UserControl
 
     private void ShowCurrent()
     {
-        Follow.Background = _pinned == null ? Brushes.SteelBlue : Brushes.Transparent;
-        Pin.Background = _pinned != null ? Brushes.SteelBlue : Brushes.Transparent;
+        var selected = (Style)FindResource("ChatMode.Selected");
+        var normal = (Style)FindResource("ChatMode");
+        Follow.Style = _pinned == null ? selected : normal;
+        Pin.Style = _pinned != null ? selected : normal;
         Pin.IsEnabled = Current != null;
         foreach (var (slot, session) in _sessions)
             session.Browser.Visibility = slot == Current?.Slot && session.Ready ? Visibility.Visible : Visibility.Collapsed;
