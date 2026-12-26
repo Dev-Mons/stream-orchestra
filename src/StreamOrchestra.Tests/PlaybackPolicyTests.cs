@@ -87,6 +87,10 @@ public class PlaybackPolicyTests(DesktopDispatcher desktop)
                     foreach (var s in slots) s.SetVolumePercentSilently(volumes[s.SlotId - 1]);
                     KeyPress(Key.M);
                     KeyPress(Key.M, true);
+                    Assert.All(slots, s => Assert.Equal(0, s.ConfiguredVolume));
+                    Expect(0, 0, 0, 0);
+                    foreach (var s in slots) s.SetVolumePercentSilently(volumes[s.SlotId - 1]);
+                    Call("SetPlayback", new PlaybackSettings { GlobalMute = true });
                     Expect(0, 0, 0, 0);
                     foreach (var s in slots)
                     {
@@ -101,7 +105,7 @@ public class PlaybackPolicyTests(DesktopDispatcher desktop)
                     Assert.True(await (Task<bool>)Call("ApplyWorkspaceAsync", workspace, true)!);
                     Assert.False(leaked);
                     Assert.All(slots, s => Assert.True(Browser(s).CoreWebView2.IsMuted));
-                    KeyPress(Key.M);
+                    Call("SetPlayback", new PlaybackSettings { GlobalMute = false });
                     Expect(80, 20, 0, 40);
                     await Until(() => !player.IsMuted);
                     Assert.True(Browser(slots[2]).CoreWebView2.IsMuted);
@@ -129,9 +133,11 @@ public class PlaybackPolicyTests(DesktopDispatcher desktop)
                     Call("SetChannel", slots[3], new ChannelSettings { Pinned = true, QualityPin = "sd" });
                     Call("SetPlayback", follow with { SoloId = 1 });
                     Expect(80, 0, 0, 40);
-                    KeyPress(Key.M);
+                    mixer.Global.IsChecked = true;
+                    mixer.Global.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                     Expect(0, 0, 0, 0);
-                    KeyPress(Key.M);
+                    mixer.Global.IsChecked = false;
+                    mixer.Global.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                     Expect(80, 0, 0, 40);
                     slots[3].SetMuted(true);
                     Expect(80, 0, 0, 0);
@@ -177,7 +183,8 @@ public class PlaybackPolicyTests(DesktopDispatcher desktop)
                     Expect(8, 0, 0, 40);
                     Sample();
                     Call("ApplyShortcutSettings", new ShortcutSettings().With(ShortcutAction.MuteAll, ShortcutKey.Create('Q', "Q")));
-                    KeyPress(Key.Q);
+                    mixer.Global.IsChecked = true;
+                    mixer.Global.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                     Expect(0, 0, 0, 0);
                     Sample();
                     Close();
@@ -190,14 +197,19 @@ public class PlaybackPolicyTests(DesktopDispatcher desktop)
                     await Until(() => (bool)typeof(MainWindow).GetProperty("CanSaveSession", flags)!.GetValue(window)!);
                     Assert.All(slots, s => Assert.True(Browser(s).CoreWebView2.IsMuted));
                     var button = (Button)window.FindName("MuteAllButton");
-                    Assert.Contains("해제 (Q)", button.Content.ToString());
-                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Expect(8, 0, 0, 40);
+                    Assert.Equal("전체 볼륨 0%", button.Content.ToString());
+                    Assert.Contains("(Q)", button.ToolTip.ToString());
                     Assert.Equal("sd", slots[3].PreferredQuality);
                     Assert.Equal("hd4k", slots[0].PreferredQuality);
                     Assert.Equal("original", slots[1].PreferredQuality);
-                    Call("ZeroVolumes_Click", window, new RoutedEventArgs());
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Assert.All(slots, s => Assert.Equal(0, s.ConfiguredVolume));
+                    Expect(0, 0, 0, 0);
+                    slots[3].SetVolumePercentSilently(50);
+                    Expect(0, 0, 0, 50);
+                    KeyPress(Key.Q);
+                    Assert.All(slots, s => Assert.Equal(0, s.ConfiguredVolume));
+                    Expect(0, 0, 0, 0);
                     Assert.Equal(original, File.ReadAllBytes(recordings.CatalogFilePath));
                     Assert.Equal("540", recordings.Load("").Items.Single().QualityId);
                 }

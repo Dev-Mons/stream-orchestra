@@ -139,7 +139,8 @@
                                 Margin="2,0,6,0"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
-                                Content="전체 음소거"
+                                Content="전체 볼륨 0%"
+                                ToolTip="모든 화면의 볼륨을 0%로 변경"
                                 Click="MuteAllButton_Click" />
 
                         <Button x:Name="SyncButton"
@@ -205,7 +206,6 @@
                                 <MenuItem x:Name="ChatMenu" Header="채팅 패널" Style="{StaticResource MenuItem.Submenu}" Click="ToggleChat_Click" />
                                 <MenuItem x:Name="HighlightMenu" Header="녹화 하이라이트 표시" Style="{StaticResource MenuItem.Submenu}" Click="HighlightMenu_Click" />
                                 <Separator Style="{StaticResource Separator.Menu}" />
-                                <MenuItem Header="모두 0%로 설정 (복원 없음)" Style="{StaticResource MenuItem.Submenu}" Click="ZeroVolumes_Click" />
                                 <MenuItem x:Name="LayoutMenuItem"
                                           Header="레이아웃"
                                           Style="{StaticResource MenuItem.Submenu}"

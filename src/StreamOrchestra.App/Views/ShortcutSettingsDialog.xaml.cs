@@ -172,7 +172,7 @@ public partial class ShortcutSettingsDialog : Window
         ShortcutAction.FocusView => "집중 보기",
         ShortcutAction.Highlight => "녹화 하이라이트",
         ShortcutAction.SyncMode => "싱크 편집 모드",
-        ShortcutAction.MuteAll => "전체 음소거",
+        ShortcutAction.MuteAll => "전체 볼륨 0%",
         _ => action.ToString()
     };
 }

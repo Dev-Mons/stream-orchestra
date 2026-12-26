@@ -350,7 +350,7 @@ public partial class MainWindow : Window
                 // 단발성 동작: 누를 때 한 번만 실행한다(자동 반복은 무시).
                 if (pressed && !isRepeat)
                 {
-                    ToggleGlobalMute();
+                    MuteAllSlots();
                 }
 
                 break;
@@ -1127,7 +1127,7 @@ public partial class MainWindow : Window
             $"교체 {_shortcutSettings.SwapKey.Name} · " +
             $"전환 {_shortcutSettings.SwitchKey.Name} · " +
             $"탐색 {_shortcutSettings.ToggleExplorerKey.Name} · " +
-            $"전체 음소거 {_shortcutSettings.MuteAllKey.Name} · 싱크 {_shortcutSettings.SyncModeKey.Name} · 집중 보기 {_shortcutSettings.FocusKey.Name} · 하이라이트 {_shortcutSettings.HighlightKey.Name}.";
+            $"전체 볼륨 0% {_shortcutSettings.MuteAllKey.Name} · 싱크 {_shortcutSettings.SyncModeKey.Name} · 집중 보기 {_shortcutSettings.FocusKey.Name} · 하이라이트 {_shortcutSettings.HighlightKey.Name}.";
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -2193,7 +2193,7 @@ public partial class MainWindow : Window
 
     private void MuteAllButton_Click(object sender, RoutedEventArgs e)
     {
-        ToggleGlobalMute();
+        MuteAllSlots();
     }
 
     private async void RefreshPlayingScreensButton_Click(object sender, RoutedEventArgs e)
@@ -2201,11 +2201,17 @@ public partial class MainWindow : Window
         await ReloadPlayingScreensAsync();
     }
 
-    private void ZeroVolumes_Click(object sender, RoutedEventArgs e)
+    // 단발성 동작: 모든 슬롯 볼륨을 0%로 내린다(복원 없음). 버튼과 단축키가 함께 호출한다.
+    private void MuteAllSlots()
     {
         foreach (var slot in _slots)
         {
             slot.SetVolumePercentSilently(0);
+        }
+
+        if (_playback.GlobalMute)
+        {
+            SetPlayback(_playback with { GlobalMute = false });
         }
 
         ShowCenterVolumeIndicator("볼륨 0%");
@@ -2723,9 +2729,8 @@ public partial class MainWindow : Window
     // 전체 볼륨 0% 버튼 툴팁에 현재 단축키를 함께 표시한다.
     private void UpdateMuteAllTooltip()
     {
-        MuteAllButton.Content = _playback.GlobalMute
-            ? $"음소거 중 · 해제 ({_shortcutSettings.MuteAllKey.Name})" : "전체 음소거";
-        MuteAllButton.ToolTip = $"전체 음소거 전환 ({_shortcutSettings.MuteAllKey.Name}) · 설정 음량 유지";
+        MuteAllButton.Content = "전체 볼륨 0%";
+        MuteAllButton.ToolTip = $"모든 화면의 볼륨을 0%로 변경 ({_shortcutSettings.MuteAllKey.Name})";
     }
 
     protected override void OnClosing(CancelEventArgs e)

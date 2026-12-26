@@ -74,7 +74,7 @@
                     Style="{StaticResource Button.KeyCapture}" Margin="0,4"
                     Tag="ToggleExplorer" Click="KeyButton_Click" />
 
-            <TextBlock Grid.Row="4" Text="전체 음소거" VerticalAlignment="Center" Margin="0,5" />
+            <TextBlock Grid.Row="4" Text="전체 볼륨 0%" VerticalAlignment="Center" Margin="0,5" />
             <Button x:Name="MuteAllKeyButton" Grid.Row="4" Grid.Column="1"
                     Style="{StaticResource Button.KeyCapture}" Margin="0,4"
                     Tag="MuteAll" Click="KeyButton_Click" />

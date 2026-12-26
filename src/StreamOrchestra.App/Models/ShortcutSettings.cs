@@ -50,7 +50,7 @@ public sealed record ShortcutSettings
     // 사이드바 토글 기본값: Tab(0x09).
     public ShortcutKey ToggleExplorerKey { get; init; } = ShortcutKey.Create(0x09, "Tab");
 
-    // 전체 음소거 기본값: M(0x4D).
+    // 전체 볼륨 0% 기본값: M(0x4D).
     public ShortcutKey MuteAllKey { get; init; } = ShortcutKey.Create(0x4D, "M");
 
     public ShortcutKey SyncModeKey { get; init; } = ShortcutKey.Create(0x53, "S");

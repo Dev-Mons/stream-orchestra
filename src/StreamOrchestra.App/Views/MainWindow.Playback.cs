@@ -27,18 +27,10 @@ public partial class MainWindow
         _mixer.Show();
     }
 
-    private void ToggleGlobalMute()
-    {
-        SetPlayback(_playback with { GlobalMute = !_playback.GlobalMute });
-        ShowCenterVolumeIndicator(_playback.GlobalMute
-            ? $"음소거 중 · {_shortcutSettings.MuteAllKey.Name} 해제" : "전체 음소거 해제");
-    }
-
     private void SetPlayback(PlaybackSettings value)
     {
         var changed = value.Preset != _playback.Preset;
         _playback = value;
-        UpdateMuteAllTooltip();
         RefreshListening();
         if (changed)
         {

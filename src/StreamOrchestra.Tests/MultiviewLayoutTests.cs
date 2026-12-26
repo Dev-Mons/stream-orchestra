@@ -206,7 +206,7 @@ public sealed class MultiviewLayoutTests(DesktopDispatcher desktop)
                     window.UndoLayoutButton.Visibility = window.QualityResultsMenu.Visibility = Visibility.Visible;
                     window.QualityResultsMenu.ToolTip = "16화면 저부하 화질 12/16 · 주의 4";
                     window.DiagnosticsTextBlock.Text = new string('X', 250);
-                    window.MuteAllButton.Content = "음소거 중 · 해제 (M)";
+                    window.MuteAllButton.Content = "전체 볼륨 0%";
                     window.RecordingButton.Content = "● 녹화 10 · 주의 1";
                     foreach (var width in new[] { 1100, 920 })
                     {
