@@ -76,6 +76,7 @@ public sealed class WebViewProfileService
 
     private static Task<CoreWebView2Environment> CreateEnvironmentAsync(ProfileGroup group)
     {
+        Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", null);
         return CoreWebView2Environment.CreateAsync(
             browserExecutableFolder: null,
             userDataFolder: group.UserDataFolder,

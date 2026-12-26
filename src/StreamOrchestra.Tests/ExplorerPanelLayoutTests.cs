@@ -113,6 +113,14 @@ public sealed class ExplorerPanelLayoutTests
             var text = File.ReadAllText(Path.Combine(viewsDir, file));
             Assert.DoesNotContain("DefaultBackgroundColor", text);
         }
+
+        var appDir = Path.GetFullPath(Path.Combine(viewsDir, ".."));
+        Assert.Contains(
+            "Environment.SetEnvironmentVariable(\"WEBVIEW2_DEFAULT_BACKGROUND_COLOR\", null);",
+            File.ReadAllText(Path.Combine(appDir, "Program.cs")));
+        Assert.Contains(
+            "Environment.SetEnvironmentVariable(\"WEBVIEW2_DEFAULT_BACKGROUND_COLOR\", null);",
+            File.ReadAllText(Path.Combine(appDir, "Services", "WebViewProfileService.cs")));
     }
 
     private static string LoadExplorerPanelCodeBehind()
