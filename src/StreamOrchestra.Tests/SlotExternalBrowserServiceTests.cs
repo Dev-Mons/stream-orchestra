@@ -40,7 +40,7 @@ public sealed class SlotExternalBrowserServiceTests
         Assert.Equal(ChromePath, plan.StartInfo!.FileName);
         Assert.False(plan.StartInfo.UseShellExecute);
         Assert.Equal(new[] { "--new-window", "https://play.sooplive.com/streamer" }, plan.StartInfo.ArgumentList);
-        Assert.Equal("Slot 3: 테스트 방송을(를) 크롬 새 창으로 열었습니다.", plan.StatusMessage);
+        Assert.Equal("3번 방송을 크롬 새 창으로 열었습니다. (테스트 방송)", plan.StatusMessage);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class SlotExternalBrowserServiceTests
         Assert.Equal("https://play.sooplive.com/streamer", plan.StartInfo!.FileName);
         Assert.True(plan.StartInfo.UseShellExecute);
         Assert.Empty(plan.StartInfo.ArgumentList);
-        Assert.Equal("Slot 5: 크롬을 찾지 못해 Stream을(를) 기본 브라우저로 열었습니다.", plan.StatusMessage);
+        Assert.Equal("크롬을 찾지 못해 5번 방송을 기본 브라우저로 열었습니다. (Stream)", plan.StatusMessage);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class SlotExternalBrowserServiceTests
         Assert.False(plan.CanOpen);
         Assert.Null(plan.StartInfo);
         Assert.Null(plan.Url);
-        Assert.Equal("Slot 7: 빈 슬롯이라 브라우저로 열 방송이 없습니다.", plan.StatusMessage);
+        Assert.Equal("7번 화면에 열려 있는 방송이 없습니다.", plan.StatusMessage);
     }
 
     [Theory]
@@ -122,7 +122,7 @@ public sealed class SlotExternalBrowserServiceTests
 
         Assert.False(plan.CanOpen);
         Assert.Null(plan.StartInfo);
-        Assert.Equal("Slot 4: 브라우저로 열 수 있는 방송 주소가 없습니다.", plan.StatusMessage);
+        Assert.Equal("4번 화면에 브라우저로 열 수 있는 방송 주소가 없습니다.", plan.StatusMessage);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class SlotExternalBrowserServiceTests
             CreateSlot(6, "SOOP", "https://play.sooplive.com/streamer/123456"),
             [CreateBrowser("chrome", "Google Chrome", ChromePath)]);
 
-        Assert.Equal("Slot 6: streamer을(를) 크롬 새 창으로 열었습니다.", plan.StatusMessage);
+        Assert.Equal("6번 방송을 크롬 새 창으로 열었습니다. (streamer)", plan.StatusMessage);
     }
 
     [Fact]

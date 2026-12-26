@@ -50,7 +50,7 @@ public class QualityRequestTests
     public Task PlayerSelectionInRealWebView() => SessionProtectionTests.OnDispatcher(async () =>
     {
         var folder = Directory.CreateTempSubdirectory();
-        var window = new Window { ShowInTaskbar = false, Opacity = 0 };
+        var window = TestWindowHost.PrepareHidden(new Window { Opacity = 0 });
         CoreWebView2Controller? controller = null;
         try
         {

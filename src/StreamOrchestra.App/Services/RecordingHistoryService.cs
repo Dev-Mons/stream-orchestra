@@ -20,8 +20,11 @@ internal sealed class RecordingHistoryService
     public event Action<string>? SaveFailed;
     public event Action? SaveSucceeded;
 
-    public RecordingHistoryService(string dataFolder)
+    internal RecordingHighlightService Highlights { get; }
+
+    public RecordingHistoryService(string dataFolder, TimeProvider? clock = null)
     {
+        Highlights = new(dataFolder, clock ?? TimeProvider.System);
         _path = Path.Combine(dataFolder, "recording-history.json");
         _items = new(JsonFileStorage.LoadList<RecordingHistoryEntry>(_path, Options));
         Items = new(_items);
@@ -52,6 +55,7 @@ internal sealed class RecordingHistoryService
 
     public void Update(Guid id, string? path, long bytes, bool finalizing)
     {
+        if (!finalizing) Highlights.Observe(id, path, bytes);
         var entry = _items.First(e => e.Id == id);
         var status = finalizing ? RecordingHistoryStatus.Finalizing : RecordingHistoryStatus.Recording;
         if (entry.OutputPath == path && entry.Status == status && (entry.Bytes.HasValue || bytes < 0))
@@ -93,6 +97,11 @@ internal sealed class RecordingHistoryService
                 finished = found with { Message = result.Message + " " + found.Message };
         }
         Replace(entry, finished);
+        try { Highlights.Finish(id, result.OutputPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveFailed?.Invoke("하이라이트 최종 경로 갱신 실패 · " + ex.Message);
+        }
     }
 
     private static RecordingHistoryEntry Inspect(RecordingHistoryEntry entry)

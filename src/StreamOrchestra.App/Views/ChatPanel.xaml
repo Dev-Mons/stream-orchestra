@@ -1,0 +1,69 @@
+<UserControl x:Class="StreamOrchestra.App.Views.ChatPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#0F141B" Foreground="#F3F6FA" Focusable="False">
+    <UserControl.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#223044" />
+            <Setter Property="Foreground" Value="#F3F6FA" />
+            <Setter Property="BorderBrush" Value="#3A4757" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Margin" Value="3,0" />
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="0,8,4,4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <WrapPanel>
+            <TextBlock Text="채팅" FontSize="15" FontWeight="SemiBold" Margin="6,0,10,0" VerticalAlignment="Center" />
+            <Button x:Name="Follow" Content="선택 따라가기" Click="Follow_Click" ToolTip="선택한 방송의 채팅을 자동으로 표시" />
+            <Button x:Name="Pin" Content="현재 고정" Click="Pin_Click" ToolTip="다른 방송을 선택해도 현재 채팅 유지" />
+            <Button x:Name="ClosePanel" Content="닫기" AutomationProperties.Name="채팅 패널 닫기" Click="ClosePanel_Click" />
+        </WrapPanel>
+        <ListBox x:Name="Tabs" Grid.Row="1" Margin="0,8" Background="Transparent" BorderThickness="0"
+                 AutomationProperties.Name="방송별 채팅" SelectionChanged="Tabs_SelectionChanged" IsTextSearchEnabled="False"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="ToolTip" Value="{Binding Label}" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Tab" Background="#182331" BorderThickness="1" BorderBrush="Transparent"
+                                        CornerRadius="4" Margin="2" Padding="8,5" MaxWidth="160">
+                                    <TextBlock Text="{Binding Label}" Foreground="#F3F6FA" TextTrimming="CharacterEllipsis" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Tab" Property="Background" Value="#2D3C4D" />
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Tab" Property="Background" Value="#235987" />
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter TargetName="Tab" Property="BorderBrush" Value="#BCE1FF" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+        </ListBox>
+        <Grid x:Name="Pages" Grid.Row="2" />
+        <StackPanel x:Name="Notice" Grid.Row="2" Margin="16" VerticalAlignment="Center">
+            <TextBlock x:Name="Message" TextWrapping="Wrap" TextAlignment="Center" Foreground="#C7D0DA" />
+            <WrapPanel HorizontalAlignment="Center" Margin="0,14,0,0">
+                <Button x:Name="Retry" Content="다시 시도" Click="Retry_Click" />
+                <Button x:Name="Copy" Content="방송 주소 복사" Click="Copy_Click" />
+            </WrapPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

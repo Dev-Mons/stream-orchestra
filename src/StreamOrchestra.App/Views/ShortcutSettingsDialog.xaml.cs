@@ -14,7 +14,8 @@ public partial class ShortcutSettingsDialog : Window
     {
         InitializeComponent();
 
-        Current = current;
+        // Freeze computed defaults before swapping keys so unrelated actions stay put.
+        Current = current with { FocusKey = current.FocusKey, HighlightKey = current.HighlightKey };
         _buttons = new Dictionary<ShortcutAction, Button>
         {
             [ShortcutAction.Remove] = RemoveKeyButton,
@@ -22,6 +23,7 @@ public partial class ShortcutSettingsDialog : Window
             [ShortcutAction.Switch] = SwitchKeyButton,
             [ShortcutAction.ToggleExplorer] = SidebarKeyButton,
             [ShortcutAction.FocusView] = FocusViewKeyButton,
+            [ShortcutAction.Highlight] = HighlightKeyButton,
             [ShortcutAction.SyncMode] = SyncModeKeyButton,
             [ShortcutAction.MuteAll] = MuteAllKeyButton
         };
@@ -168,6 +170,7 @@ public partial class ShortcutSettingsDialog : Window
         ShortcutAction.Switch => "레이아웃 전환",
         ShortcutAction.ToggleExplorer => "사이드바 열기/닫기",
         ShortcutAction.FocusView => "집중 보기",
+        ShortcutAction.Highlight => "녹화 하이라이트",
         ShortcutAction.SyncMode => "싱크 편집 모드",
         ShortcutAction.MuteAll => "전체 음소거",
         _ => action.ToString()

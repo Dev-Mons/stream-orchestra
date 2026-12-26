@@ -20,6 +20,7 @@
                             CornerRadius="0" />
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="WhenTrue" />
         <SolidColorBrush x:Key="PageBrush" Color="#0B1420" />
         <SolidColorBrush x:Key="PanelBrush" Color="#0E1927" />
         <SolidColorBrush x:Key="SubtlePanelBrush" Color="#111E2D" />
@@ -131,6 +132,34 @@
                     <Border Width="1" Height="20" Background="#425165" Margin="18,0" />
                     <TextBlock Text="녹화 관리" FontSize="17" FontWeight="SemiBold" Foreground="#C8D2DF" />
                 </StackPanel>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="20,0,18,0"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <DockPanel>
+                        <Button x:Name="HighlightButton" DockPanel.Dock="Right" Margin="8,0,0,0" Height="34"
+                                Content="하이라이트" Foreground="#FFE5A3" Background="#493618" BorderBrush="#996B22"
+                                Click="HighlightButton_Click" ToolTip="현재 기록 중인 모든 파일에 같은 시점 표시" />
+                        <Grid>
+                            <TextBox x:Name="HighlightMemo" Height="34" MaxLength="500"
+                                     AutomationProperties.Name="하이라이트 메모" />
+                            <TextBlock Text="하이라이트 메모 (선택)" Foreground="{StaticResource MutedTextBrush}"
+                                       Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=HighlightMemo}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </DockPanel>
+                    <TextBlock x:Name="HighlightFeedback" FontSize="12" Foreground="#FFDC89" Margin="0,2,0,0"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               AutomationProperties.LiveSetting="Polite" Text="녹화 파일 이력에서 메모와 추정 위치를 확인하세요." />
+                </StackPanel>
                 <Button Grid.Column="3" Content="&#xE921;" Style="{StaticResource CaptionButtonStyle}" Click="MinimizeWindowButton_Click" />
                 <Button Grid.Column="4" Content="&#xE922;" Style="{StaticResource CaptionButtonStyle}" Click="MaximizeWindowButton_Click" />
                 <Button Grid.Column="5" Content="&#xE8BB;" Style="{StaticResource CaptionButtonStyle}" Click="CloseWindowButton_Click" />
@@ -212,7 +241,8 @@
                                             </Grid.ColumnDefinitions>
                                             <Ellipse Style="{StaticResource StatusDotStyle}" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="1"
-                                                       Text="{Binding StateLabel}"
+                                                       Text="{Binding QueueLabel}" ToolTip="{Binding QueueLabel}"
+                                                       TextTrimming="CharacterEllipsis"
                                                        Foreground="#C8D2DF"
                                                        FontSize="13"
                                                        Margin="7,0,0,0" />
@@ -306,6 +336,7 @@
                         Click="HistoryButton_Click" />
                 <Button x:Name="AddRecordingButton"
                         Content="방송 추가"
+                        ToolTip="지금 녹화하거나 방송 시작 또는 지정 시각에 예약"
                         MinWidth="126"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
@@ -335,7 +366,7 @@
                                             <Grid>
                                                 <Image Source="/Assets/soop-symbol-white.png" Width="96" Height="54" Stretch="Uniform" />
                                                 <Image Source="{Binding ThumbnailSource}" Stretch="UniformToFill" />
-                                                <Border HorizontalAlignment="Left"
+                                                <Border HorizontalAlignment="Left" Visibility="{Binding CanStop, Converter={StaticResource WhenTrue}}"
                                                         VerticalAlignment="Top"
                                                         Margin="16"
                                                         Padding="10,5"
@@ -402,30 +433,49 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,20,0,0">
-                                        <Button Content="{Binding PrimaryActionLabel}"
-                                                Width="190"
-                                                IsEnabled="{Binding CanUsePrimaryAction}"
-                                                Click="RecordingPrimaryActionButton_Click">
-                                            <Button.Style>
-                                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding CanStop}" Value="True">
-                                                            <Setter Property="Background" Value="#17202B" />
-                                                            <Setter Property="Foreground" Value="#FF6C73" />
-                                                            <Setter Property="BorderBrush" Value="#FF5B63" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Button.Style>
-                                        </Button>
-                                        <Button Content="폴더 열기"
-                                                Width="150"
-                                                Margin="12,0,0,0"
-                                                Click="OpenSelectedFolderButton_Click" />
-                                        <Button Content="방송 제거"
-                                                Margin="12,0,0,0"
-                                                Click="RemoveRecordingButton_Click" />
+                                    <StackPanel Grid.Row="1">
+                                        <Border Margin="0,14,0,0" Padding="14,12" CornerRadius="7"
+                                                Background="#14263C" Visibility="{Binding HasSchedule, Converter={StaticResource WhenTrue}}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="예약 취소" Height="36" Margin="10,0,0,0"
+                                                        Visibility="{Binding SchedulePaused, Converter={StaticResource WhenTrue}}"
+                                                        Click="CancelSchedule_Click" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding StreamUrl}" TextWrapping="Wrap" Foreground="#CBD5E1" />
+                                                    <TextBlock Text="{Binding ScheduleDescription}" TextWrapping="Wrap"
+                                                               FontWeight="SemiBold" Margin="0,4,0,0" />
+                                                    <TextBlock Text="예약 대기 중 창을 닫으면 최소화됩니다. 앱 재실행 후 직접 재개하세요."
+                                                               Foreground="#B2C2D6" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock Text="{Binding ScheduleStatus}" TextWrapping="Wrap" Foreground="#FFCA84"
+                                                   AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" />
+                                        <WrapPanel Margin="0,12,0,0">
+                                            <Button Content="{Binding PrimaryActionLabel}"
+                                                    Width="190"
+                                                    IsEnabled="{Binding CanUsePrimaryAction}"
+                                                    Click="RecordingPrimaryActionButton_Click">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanStop}" Value="True">
+                                                                <Setter Property="Background" Value="#17202B" />
+                                                                <Setter Property="Foreground" Value="#FF6C73" />
+                                                                <Setter Property="BorderBrush" Value="#FF5B63" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="폴더 열기"
+                                                    Width="150"
+                                                    Margin="12,0,0,0"
+                                                    Click="OpenSelectedFolderButton_Click" />
+                                            <Button Content="방송 제거"
+                                                    Margin="12,0,0,0"
+                                                    Click="RemoveRecordingButton_Click" />
+                                        </WrapPanel>
                                     </StackPanel>
 
                                     <Border Grid.Row="2"
@@ -485,7 +535,7 @@
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center"
                                Margin="0,20,0,0" />
-                    <TextBlock Text="방송을 추가하면 각각 독립적으로 녹화되고, 진행 상태와 저장 결과를 이 화면에서 확인할 수 있어요."
+                    <TextBlock Text="방송 추가에서 지금 녹화하거나 방송 시작 또는 지정 시각에 맞춰 녹화를 예약하세요."
                                TextAlignment="Center"
                                TextWrapping="Wrap"
                                Foreground="{StaticResource MutedTextBrush}"
@@ -507,6 +557,8 @@
             </Grid.RowDefinitions>
             <DockPanel Margin="30,0" VerticalAlignment="Center">
                 <Button Content="방송 목록으로" DockPanel.Dock="Right" Click="HistoryButton_Click" />
+                <Button x:Name="HighlightHistoryButton" DockPanel.Dock="Right" Margin="0,0,12,0"
+                        Content="하이라이트 보기" Click="HighlightHistory_Click" />
                 <TextBlock Text="녹화 파일 이력" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
             <TextBlock Grid.Row="1" x:Name="EmptyHistory" Text="아직 녹화한 파일이 없습니다."
@@ -556,9 +608,73 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            <Grid x:Name="HighlightPanel" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource PageBrush}"
+                  Margin="28,0,28,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="330" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <DockPanel Margin="0,0,20,0">
+                    <TextBlock DockPanel.Dock="Top" Text="하이라이트 메모 검색" FontWeight="SemiBold" />
+                    <TextBox x:Name="HighlightSearch" DockPanel.Dock="Top" Margin="0,8,0,12"
+                             AutomationProperties.Name="하이라이트 메모 검색" TextChanged="HighlightSearch_Changed" />
+                    <Button x:Name="CopyHighlights" DockPanel.Dock="Bottom" Margin="0,12,0,0"
+                            Click="CopyHighlights_Click" Content="검색 결과 복사 (JSON)" />
+                    <ListBox x:Name="HighlightList" ItemContainerStyle="{StaticResource RecordingListItemStyle}"
+                             BorderThickness="0" Background="{StaticResource PanelBrush}"
+                             SelectionChanged="HighlightList_Changed" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="14,12">
+                                    <TextBlock Foreground="#FFDC89" Text="{Binding MarkedAt, StringFormat={}{0:yyyy-MM-dd HH:mm:ss zzz}}" />
+                                    <TextBlock Text="{Binding Memo}" TextTrimming="CharacterEllipsis" Margin="0,4" />
+                                    <TextBlock Foreground="{StaticResource MutedTextBrush}" Text="{Binding Points.Count, StringFormat=녹화 파일 {0}개}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <TextBlock Grid.Column="1" x:Name="NoHighlights" Text="표시된 하이라이트가 없습니다."
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ScrollViewer Grid.Column="1" x:Name="HighlightDetail" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12,0,12,0">
+                        <TextBlock Text="공통 메모" FontWeight="SemiBold" />
+                        <DockPanel Margin="0,8,0,14">
+                            <Button x:Name="SaveHighlightMemo" DockPanel.Dock="Right" Click="SaveHighlightMemo_Click"
+                                    Margin="10,0,0,0" Content="메모 저장" Height="42" Style="{StaticResource PrimaryButtonStyle}" />
+                            <TextBox x:Name="EditedHighlightMemo" MaxLength="500" AutomationProperties.Name="공통 메모 수정" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding Id, StringFormat=표시 ID  {0}}" Foreground="{StaticResource MutedTextBrush}" />
+                        <TextBlock Text="각 파일에 데이터가 처음 기록된 시점부터 계산한 추정 위치입니다."
+                                   TextWrapping="Wrap" Margin="0,5,0,12" Foreground="#BCD1E8" />
+                        <ItemsControl ItemsSource="{Binding Points}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource PanelBrush}" CornerRadius="7" Padding="16" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Position}" Foreground="#FFDC89" FontWeight="SemiBold" />
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Segment, StringFormat=파일 {0}}" Margin="0,0,12,0" />
+                                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontWeight="Bold" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding OutputPath}" TextWrapping="Wrap" Margin="0,7,0,4" />
+                                            <TextBlock Text="{Binding JobId, StringFormat=작업 ID  {0}}" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource MutedTextBrush}" FontSize="12" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
         </Grid>
-        <TextBlock Grid.Row="1" x:Name="HistoryWarning" Background="#782B30" Padding="8"
-                   Visibility="Collapsed" VerticalAlignment="Bottom" TextWrapping="Wrap" />
+        <StackPanel Grid.Row="1" VerticalAlignment="Bottom">
+            <TextBlock x:Name="HistoryWarning" Background="#782B30" Padding="8"
+                       Visibility="Collapsed" TextWrapping="Wrap" />
+            <TextBlock x:Name="CatalogWarning" Background="#782B30" Padding="8"
+                       Visibility="Collapsed" TextWrapping="Wrap" />
+        </StackPanel>
 
         <Border Grid.Row="2" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="24,0">

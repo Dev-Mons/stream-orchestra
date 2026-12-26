@@ -19,7 +19,8 @@ public enum ShortcutAction
     MuteAll,
 
     SyncMode,
-    FocusView
+    FocusView,
+    Highlight
 }
 
 /// <summary>
@@ -69,6 +70,21 @@ public sealed record ShortcutSettings
         init => focusKey = value;
     }
 
+    private readonly ShortcutKey? highlightKey;
+    public ShortcutKey HighlightKey
+    {
+        get
+        {
+            if (highlightKey is not null) return highlightKey;
+            // Resolve after the seven older bindings, including a migrated focus key.
+            var key = "HBPNKJLV".First(k => k != RemoveKey.VirtualKey && k != SwapKey.VirtualKey &&
+                k != SwitchKey.VirtualKey && k != ToggleExplorerKey.VirtualKey &&
+                k != MuteAllKey.VirtualKey && k != SyncModeKey.VirtualKey && k != FocusKey.VirtualKey);
+            return ShortcutKey.Create(key, key.ToString());
+        }
+        init => highlightKey = value;
+    }
+
     /// <summary>지정한 동작에 매핑된 키를 돌려준다.</summary>
     public ShortcutKey GetKey(ShortcutAction action) => action switch
     {
@@ -79,6 +95,7 @@ public sealed record ShortcutSettings
         ShortcutAction.MuteAll => MuteAllKey,
         ShortcutAction.SyncMode => SyncModeKey,
         ShortcutAction.FocusView => FocusKey,
+        ShortcutAction.Highlight => HighlightKey,
         _ => RemoveKey
     };
 
@@ -116,7 +133,8 @@ public sealed record ShortcutSettings
         }
 
         if (SyncModeKey.VirtualKey == virtualKey) return ShortcutAction.SyncMode;
-        return FocusKey.VirtualKey == virtualKey ? ShortcutAction.FocusView : null;
+        if (FocusKey.VirtualKey == virtualKey) return ShortcutAction.FocusView;
+        return HighlightKey.VirtualKey == virtualKey ? ShortcutAction.Highlight : null;
     }
 
     /// <summary>모든 동작이 서로 다른(0·ESC가 아닌) 키를 가지는 유효한 순열인지 검사한다.</summary>
@@ -130,7 +148,8 @@ public sealed record ShortcutSettings
             ToggleExplorerKey.VirtualKey,
             MuteAllKey.VirtualKey,
             SyncModeKey.VirtualKey,
-            FocusKey.VirtualKey
+            FocusKey.VirtualKey,
+            HighlightKey.VirtualKey
         ];
 
         if (keys.Any(virtualKey => virtualKey == 0 || virtualKey == VkEscape))
@@ -150,6 +169,7 @@ public sealed record ShortcutSettings
         ShortcutAction.MuteAll => this with { MuteAllKey = key },
         ShortcutAction.SyncMode => this with { SyncModeKey = key },
         ShortcutAction.FocusView => this with { FocusKey = key },
+        ShortcutAction.Highlight => this with { HighlightKey = key },
         _ => this
     };
 

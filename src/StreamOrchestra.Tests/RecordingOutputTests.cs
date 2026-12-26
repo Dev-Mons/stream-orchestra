@@ -98,7 +98,7 @@ public sealed class RecordingOutputTests : IDisposable
             Task? failure = null;
             try
             {
-                window.Show();
+                TestWindowHost.ShowHidden(window);
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 window.Track(active, task);
                 var output = bad.StartAsync(Tool, Tool, folder);
@@ -389,7 +389,7 @@ public sealed class RecordingOutputTests : IDisposable
                 folder, null, tools) { ShowInTaskbar = false, Opacity = 0 };
             try
             {
-                window.Show();
+                TestWindowHost.ShowHidden(window);
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 Assert.False(window.HasActiveRecordings);
                 Assert.Empty(window.RecordingListBox.Items);

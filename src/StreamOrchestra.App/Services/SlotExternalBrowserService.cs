@@ -29,13 +29,13 @@ public sealed class SlotExternalBrowserService
         var rawUrl = slot.StreamUrl?.Trim();
         if (string.IsNullOrEmpty(rawUrl) || rawUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
         {
-            return SlotExternalBrowserPlan.NotOpened($"Slot {slot.SlotId}: 빈 슬롯이라 브라우저로 열 방송이 없습니다.");
+            return SlotExternalBrowserPlan.NotOpened($"{slot.SlotId}번 화면에 열려 있는 방송이 없습니다.");
         }
 
         var url = _navigationService.NormalizeUrl(rawUrl);
         if (url.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
         {
-            return SlotExternalBrowserPlan.NotOpened($"Slot {slot.SlotId}: 브라우저로 열 수 있는 방송 주소가 없습니다.");
+            return SlotExternalBrowserPlan.NotOpened($"{slot.SlotId}번 화면에 브라우저로 열 수 있는 방송 주소가 없습니다.");
         }
 
         var streamName = _navigationService.IsMeaningfulDisplayName(slot.StreamName)
@@ -61,7 +61,7 @@ public sealed class SlotExternalBrowserService
                 url,
                 chromeStartInfo,
                 UsesChrome: true,
-                $"Slot {slot.SlotId}: {streamName}을(를) 크롬 새 창으로 열었습니다.");
+                $"{slot.SlotId}번 방송을 크롬 새 창으로 열었습니다. ({streamName})");
         }
 
         // 크롬이 없으면 Windows 기본 브라우저로 연다. url은 위에서 http/https로 정규화된 값이다.
@@ -69,6 +69,6 @@ public sealed class SlotExternalBrowserService
             url,
             new ProcessStartInfo(url) { UseShellExecute = true },
             UsesChrome: false,
-            $"Slot {slot.SlotId}: 크롬을 찾지 못해 {streamName}을(를) 기본 브라우저로 열었습니다.");
+            $"크롬을 찾지 못해 {slot.SlotId}번 방송을 기본 브라우저로 열었습니다. ({streamName})");
     }
 }

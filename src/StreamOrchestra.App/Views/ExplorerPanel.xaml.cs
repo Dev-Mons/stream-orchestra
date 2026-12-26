@@ -17,6 +17,9 @@ public partial class ExplorerPanel : UserControl
     private Point? _dragStartPoint;
     private string? _linkDragScriptId;
     private string? _soopSidebarSortScriptId;
+    private CoreWebView2ContextMenuItem? _openInSlot;
+    private CoreWebView2ContextMenuItem? _channels;
+    private string? _contextUrl;
 
     public ExplorerPanel(WebViewProfileService profileService, StreamNavigationService navigationService)
     {
@@ -37,10 +40,16 @@ public partial class ExplorerPanel : UserControl
     public string CurrentTitle { get; private set; } = "";
 
     public bool IsBrowserInitialized => _isInitialized;
+    internal bool EditingText { get; private set; }
 
     public event Action? HostDragStarted;
 
     public event Action? HostDragCompleted;
+    internal event Action<string>? OpenRequested;
+    internal event Action<string>? ChannelsRequested;
+
+    private void Channels_Click(object sender, RoutedEventArgs e) =>
+        ChannelsRequested?.Invoke(ExplorerUrlTextBox.Text);
 
     private async void ExplorerPanel_Loaded(object sender, RoutedEventArgs e)
     {
@@ -81,7 +90,7 @@ public partial class ExplorerPanel : UserControl
             }
 
             InitializationOverlay.Visibility = Visibility.Visible;
-            InitializationTextBlock.Text = "Initializing SOOP explorer...";
+            InitializationTextBlock.Text = "SOOP 탐색 패널을 준비하는 중입니다…";
 
             var environment = await _profileService.GetEnvironmentAsync(_profileService.ExplorerGroup);
             await Browser.EnsureCoreWebView2Async(environment);
@@ -122,20 +131,25 @@ public partial class ExplorerPanel : UserControl
 
     private void AttachCoreWebViewEvents(CoreWebView2 coreWebView)
     {
+        coreWebView.NavigationStarting += CoreWebView2_NavigationStarting;
         coreWebView.NavigationCompleted += CoreWebView2_NavigationCompleted;
         coreWebView.SourceChanged += CoreWebView2_SourceChanged;
         coreWebView.DocumentTitleChanged += CoreWebView2_DocumentTitleChanged;
         coreWebView.WebMessageReceived += CoreWebView2_WebMessageReceived;
+        coreWebView.ContextMenuRequested += Browser_ContextMenuRequested;
         coreWebView.NewWindowRequested += CoreWebView2_NewWindowRequested;
         coreWebView.ProcessFailed += CoreWebView2_ProcessFailed;
     }
 
     private void DetachCoreWebViewEvents(CoreWebView2 coreWebView)
     {
+        coreWebView.NavigationStarting -= CoreWebView2_NavigationStarting;
         coreWebView.NavigationCompleted -= CoreWebView2_NavigationCompleted;
         coreWebView.SourceChanged -= CoreWebView2_SourceChanged;
         coreWebView.DocumentTitleChanged -= CoreWebView2_DocumentTitleChanged;
         coreWebView.WebMessageReceived -= CoreWebView2_WebMessageReceived;
+        coreWebView.ContextMenuRequested -= Browser_ContextMenuRequested;
+        _openInSlot = _channels = null;
         coreWebView.NewWindowRequested -= CoreWebView2_NewWindowRequested;
         coreWebView.ProcessFailed -= CoreWebView2_ProcessFailed;
     }
@@ -153,8 +167,8 @@ public partial class ExplorerPanel : UserControl
             $"Reason={e.Reason}, ExitCode={e.ExitCode}, Url={CurrentUrl}";
         InitializationOverlay.Visibility = Visibility.Visible;
         InitializationTextBlock.Text = action == WebViewRecoveryAction.Recreate
-            ? "Explorer browser process stopped. Recreating..."
-            : "Explorer renderer stopped. Reloading...";
+            ? "브라우저가 종료되어 탐색 패널을 다시 여는 중입니다…"
+            : "탐색 패널이 멈춰 페이지를 새로 고치는 중입니다…";
 
         // Let WebView2 finish raising ProcessFailed before replacing or reloading the control.
         Dispatcher.BeginInvoke(new Action(() => _ = RecoverFromProcessFailureAsync(action, details)));
@@ -198,6 +212,7 @@ public partial class ExplorerPanel : UserControl
 
     private async Task RecreateBrowserAsync()
     {
+        EditingText = false;
         var restoreUrl = CurrentUrl;
         var oldBrowser = Browser;
         var oldIndex = BrowserHost.Children.IndexOf(oldBrowser);
@@ -230,7 +245,7 @@ public partial class ExplorerPanel : UserControl
     private async Task RecoverFromInteractionFailureAsync(Exception ex)
     {
         InitializationOverlay.Visibility = Visibility.Visible;
-        InitializationTextBlock.Text = "Explorer browser is unavailable. Recreating...";
+        InitializationTextBlock.Text = "브라우저에 연결할 수 없어 탐색 패널을 다시 여는 중입니다…";
         await RecoverFromProcessFailureAsync(
             WebViewRecoveryAction.Recreate,
             $"Explorer browser interaction failed at {CurrentUrl}: {ex}");
@@ -245,6 +260,7 @@ public partial class ExplorerPanel : UserControl
   }
 
   window.__streamOrchestraLinkDragInstalled = true;
+""" + BrowserInput.FocusScript + """
 
   // Warm the host IPC channel so the first user drag does not race with cold-start latency.
   window.chrome?.webview?.postMessage({ type: "drag-warmup" });
@@ -301,6 +317,11 @@ public partial class ExplorerPanel : UserControl
             return;
         }
 
+        if (message?.Type == "editing-text")
+        {
+            EditingText = message.Editing;
+            return;
+        }
         if (message is null ||
             !message.Type.Equals("begin-host-drag", StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(message.Url))
@@ -364,6 +385,7 @@ public partial class ExplorerPanel : UserControl
 
     private sealed class LinkDragMessage
     {
+        public bool Editing { get; init; }
         public string Type { get; init; } = "";
 
         public string Url { get; init; } = "";
@@ -387,12 +409,17 @@ public partial class ExplorerPanel : UserControl
         }
     }
 
+    private void CoreWebView2_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        EditingText = false;
+    }
+
     private void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         if (!e.IsSuccess)
         {
             InitializationOverlay.Visibility = Visibility.Visible;
-            InitializationTextBlock.Text = $"Navigation failed: {e.WebErrorStatus}";
+            InitializationTextBlock.Text = $"페이지를 열지 못했습니다. 오류 코드 · {e.WebErrorStatus}";
             return;
         }
 
@@ -468,6 +495,33 @@ public partial class ExplorerPanel : UserControl
         {
             await RecoverFromInteractionFailureAsync(ex);
         }
+    }
+
+    private void Browser_ContextMenuRequested(object? sender, CoreWebView2ContextMenuRequestedEventArgs e)
+    {
+        if (sender is not CoreWebView2 core || e.ContextMenuTarget.IsEditable) return;
+        _contextUrl = e.ContextMenuTarget.HasLinkUri ? e.ContextMenuTarget.LinkUri : CurrentUrl;
+        _openInSlot ??= BrowserMenu.Command(core, "화면에 열기…", Dispatcher, () =>
+            OpenRequested?.Invoke(_contextUrl ?? CurrentUrl));
+        e.MenuItems.Insert(0, _openInSlot);
+        _channels ??= BrowserMenu.Command(core, "내 채널에 추가…", Dispatcher, () =>
+            ChannelsRequested?.Invoke(_contextUrl ?? CurrentUrl));
+        e.MenuItems.Insert(1, _channels);
+    }
+
+    private void ExplorerUrlTextBox_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (OpenRequested == null || e.DataObject.GetData(DataFormats.UnicodeText) is not string text ||
+            text.Trim().IndexOfAny(['\r', '\n']) < 0) return;
+        e.CancelCommand();
+        OpenRequested(text);
+    }
+
+    private void ExplorerDragSource_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragStartPoint == null) return;
+        _dragStartPoint = null;
+        OpenRequested?.Invoke(ExplorerUrlTextBox.Text);
     }
 
     private void ExplorerDragSource_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

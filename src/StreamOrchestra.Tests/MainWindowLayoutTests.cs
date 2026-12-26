@@ -1,9 +1,26 @@
 using System.Xml.Linq;
+using StreamOrchestra.App.Models;
 
 namespace StreamOrchestra.Tests;
 
 public sealed class MainWindowLayoutTests
 {
+    [Fact]
+    public void Readme_ListsEveryConfigurableShortcutWithItsDefaultKeyAndDialogLabel()
+    {
+        var app = Path.GetDirectoryName(GetMainWindowCodeBehindPath())!;
+        var readme = File.ReadAllText(Path.Combine(app, "..", "..", "README.md"));
+        var dialog = XDocument.Load(Path.Combine(app, "Views", "ShortcutSettingsDialog.xaml"));
+        var settings = new ShortcutSettings();
+        foreach (var action in Enum.GetValues<ShortcutAction>())
+        {
+            var button = dialog.Descendants().Single(e => (string?)e.Attribute("Tag") == action.ToString());
+            var label = button.Parent!.Elements().Single(e => e.Name.LocalName == "TextBlock" &&
+                (string?)e.Attribute("Grid.Row") == (string?)button.Attribute("Grid.Row"));
+            Assert.Contains($"| `{settings.GetKey(action).Name}` | {label.Attribute("Text")!.Value} |", readme);
+        }
+    }
+
     [Fact]
     public void TopToolbar_ProvidesAddressBasedSoopRecordingWindow()
     {
@@ -435,7 +452,7 @@ public sealed class MainWindowLayoutTests
         Assert.Contains("private void QueueAppStateSave()", codeBehind);
         Assert.Contains("Interval = TimeSpan.FromSeconds(3)", codeBehind);
         Assert.Contains("_isAppStateAutoSaveReady = true;", codeBehind);
-        Assert.Contains("StatusTextBlock.Text = $\"Layout applied:", codeBehind);
+        Assert.Contains("StatusTextBlock.Text = $\"'{layout.Name}' 레이아웃을 적용했습니다.", codeBehind);
         Assert.Contains("QueueAppStateSave();", codeBehind);
 
         var closingStart = codeBehind.IndexOf("private void MainWindow_Closing", StringComparison.Ordinal);

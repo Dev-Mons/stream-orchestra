@@ -55,7 +55,7 @@ public class PlaybackPolicyTests(DesktopDispatcher desktop)
                 {
                     var w = new MainWindow(new WebViewProfileService(dir.FullName), storage);
                     ((ContentControl)w.FindName("ExplorerHost")).Content = null;
-                    w.Show();
+                    TestWindowHost.ShowHidden(w);
                     return w;
                 }
                 var window = Open();

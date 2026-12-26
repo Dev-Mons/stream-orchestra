@@ -29,7 +29,7 @@ public sealed class RecordingWindowLayoutTests
                 { ShowInTaskbar = false, Opacity = 0, Width = 1020, MinHeight = 680, Height = 680 };
             try
             {
-                window.Show();
+                TestWindowHost.ShowHidden(window);
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var request = new RecordingRequest("https://play.sooplive.com/test", folder.FullName, "best", DateTimeOffset.Now);
                 var session = new RecordingSessionViewModel("job", request, displayName: "채널 A");
@@ -78,7 +78,7 @@ public sealed class RecordingWindowLayoutTests
             }
             try
             {
-                window.Show();
+                TestWindowHost.ShowHidden(window);
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 Assert.Equal(Visibility.Visible, window.HistoryWarning.Visibility);
                 window.HistoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

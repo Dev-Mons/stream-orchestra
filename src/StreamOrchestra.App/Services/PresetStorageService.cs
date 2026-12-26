@@ -149,10 +149,7 @@ public sealed class PresetStorageService
 
     private static ShortcutSettings NormalizeShortcuts(ShortcutSettings? shortcuts, ShortcutKey? legacyFocus)
     {
-        if (shortcuts is null)
-        {
-            return new ShortcutSettings();
-        }
+        shortcuts ??= new ShortcutSettings();
 
         var normalized = shortcuts with
         {
@@ -175,11 +172,16 @@ public sealed class PresetStorageService
         if (legacyFocus is not null)
         {
             var migrated = normalized with { FocusKey = NormalizeShortcutKey(legacyFocus) };
-            if (migrated.IsValidPermutation()) return migrated;
+            if (migrated.IsValidPermutation()) normalized = migrated;
         }
-        normalized = normalized with { FocusKey = NormalizeShortcutKey(normalized.FocusKey) };
+        if (!normalized.IsValidPermutation()) normalized = new ShortcutSettings();
 
-        return normalized.IsValidPermutation() ? normalized : new ShortcutSettings();
+        // Freeze both computed defaults only after legacy bindings have settled.
+        return normalized with
+        {
+            FocusKey = NormalizeShortcutKey(normalized.FocusKey),
+            HighlightKey = NormalizeShortcutKey(normalized.HighlightKey)
+        };
     }
 
     private static ShortcutKey NormalizeShortcutKey(ShortcutKey? key)

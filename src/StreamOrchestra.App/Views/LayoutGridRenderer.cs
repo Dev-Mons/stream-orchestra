@@ -101,7 +101,7 @@ public static class LayoutGridRenderer
             BorderThickness = new Thickness(1),
             Child = new TextBlock
             {
-                Text = $"Missing Slot {slotId}",
+                Text = $"{slotId}번 화면을 찾을 수 없습니다.",
                 Foreground = Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center

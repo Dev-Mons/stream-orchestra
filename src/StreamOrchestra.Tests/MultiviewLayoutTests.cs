@@ -202,7 +202,7 @@ public sealed class MultiviewLayoutTests(DesktopDispatcher desktop)
                 try
                 {
                     window.ExplorerHost.Content = null;
-                    window.Show();
+                    TestWindowHost.ShowHidden(window);
                     window.UndoLayoutButton.Visibility = window.QualityResultsMenu.Visibility = Visibility.Visible;
                     window.QualityResultsMenu.ToolTip = "16화면 저부하 화질 12/16 · 주의 4";
                     window.DiagnosticsTextBlock.Text = new string('X', 250);
@@ -313,7 +313,7 @@ public sealed class MultiviewLayoutTests(DesktopDispatcher desktop)
                 {
                     var w = new MainWindow(new WebViewProfileService(dir.FullName), storage);
                     ((ContentControl)w.FindName("ExplorerHost")).Content = null;
-                    w.Show();
+                    TestWindowHost.ShowHidden(w);
                     return w;
                 }
                 var window = Open();

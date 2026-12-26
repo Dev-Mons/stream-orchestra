@@ -6,4 +6,7 @@ public sealed record RecordingRequest(
     string QualityId,
     DateTimeOffset StartedAt,
     string? Username = null,
-    string? Password = null);
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Password = null)
+{
+    internal bool Scheduled { get; init; }
+}

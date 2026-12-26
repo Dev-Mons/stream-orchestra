@@ -9,7 +9,7 @@ public sealed class SavePresetDialogLayoutTests
     {
         var document = LoadSavePresetDialogDocument();
         var nameTextBox = FindElementByName(document, "PresetNameTextBox");
-        var saveButton = FindButton(document, "Save");
+        var saveButton = FindButton(document, "저장");
 
         Assert.Equal("PresetNameTextBox_KeyDown", GetAttribute(nameTextBox, "KeyDown"));
         Assert.Equal("True", GetAttribute(saveButton, "IsDefault"));
@@ -21,9 +21,9 @@ public sealed class SavePresetDialogLayoutTests
     {
         var document = LoadSavePresetDialogDocument();
         var window = document.Root!;
-        var cancelButton = FindButton(document, "Cancel");
+        var cancelButton = FindButton(document, "취소");
 
-        Assert.Equal("Save Preset", GetAttribute(window, "Title"));
+        Assert.Equal("프리셋 저장", GetAttribute(window, "Title"));
         Assert.Equal("NoResize", GetAttribute(window, "ResizeMode"));
         Assert.Equal("CenterOwner", GetAttribute(window, "WindowStartupLocation"));
         Assert.Equal("CancelButton_Click", GetAttribute(cancelButton, "Click"));

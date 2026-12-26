@@ -109,10 +109,13 @@ public partial class MainWindow : Window
         _loadedAppState = _presetStorageService.LoadAppState();
         RestoreWindowPlacement(_loadedAppState?.Window);
         _shortcutSettings = _loadedAppState?.Shortcuts ?? new ShortcutSettings();
+        HighlightMenu.InputGestureText = _shortcutSettings.HighlightKey.Name;
+        UpdateStreamMenuGestures();
 
         _updateService = TryCreateUpdateService(_loadedAppState?.AutoUpdate ?? new AutoUpdateState());
 
         CreateExplorerPanel();
+        Chat.CloseRequested += CloseChat;
         _playback = _loadedAppState?.Playback ?? new();
         CreateSlots();
         RefreshListening();
@@ -124,18 +127,21 @@ public partial class MainWindow : Window
         ApplyViewState(_loadedAppState);
         RefreshQualityMenuChecks();
         _diagnosticsTimer = CreateDiagnosticsTimer();
-        StatusTextBlock.Text = $"Profile data persists under: {_profileService.BaseProfileFolder}";
+        StatusTextBlock.Text = $"브라우저 프로필 저장 위치 · {_profileService.BaseProfileFolder}";
         UpdateDiagnostics();
         _diagnosticsTimer.Start();
         _swapModeKeyboardPollTimer = CreateSwapModeKeyboardPollTimer();
         _updateCheckTimer = CreateUpdateCheckTimer();
 
         Loaded += MainWindow_Loaded;
+        Loaded += (_, _) => StartChannelMonitoring();
+        Activated += (_, _) => ShowNextChannelAlert();
         SourceInitialized += MainWindow_SourceInitialized;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         PreviewKeyUp += MainWindow_PreviewKeyUp;
         SizeChanged += (_, _) =>
         {
+            ToggleChatButton.Visibility = ActualWidth >= 980 ? Visibility.Visible : Visibility.Collapsed;
             UpdateQualityHeader();
             QueueRefreshOverlayPlacements();
             QueueAppStateSave();
@@ -147,6 +153,7 @@ public partial class MainWindow : Window
         };
         Deactivated += (_, _) =>
         {
+            ChannelAlert.IsOpen = false;
             if (!_syncDialogOpen) ExitSyncMode();
             SetRemoveModeActive(false);
             SetSwapModeActive(false);
@@ -175,6 +182,16 @@ public partial class MainWindow : Window
     private void HandleShortcutKeyEvent(KeyEventArgs e, bool pressed, bool isRepeat)
     {
         var resolvedKey = e.Key == Key.System ? e.SystemKey : e.Key;
+        var chatNavigation = (Chat.IsKeyboardFocusWithin || e.OriginalSource is Visual target && Chat.IsAncestorOf(target)) &&
+            resolvedKey is Key.Tab or Key.LeftShift or Key.RightShift or Key.Left or Key.Right or
+                Key.Up or Key.Down or Key.Home or Key.End or Key.Enter or Key.Space;
+        if (chatNavigation || IsEditingText(e.OriginalSource))
+        {
+            // Focus may have moved to an editor while the user was holding a shortcut.
+            if (!pressed && ShortcutKeyResolver.TryResolveVirtualKey(e, out var releasedKey))
+                ReleaseHeldShortcut(releasedKey);
+            return;
+        }
         if (pressed && resolvedKey == Key.Escape && _isSyncEditMode)
         {
             ExitSyncMode();
@@ -188,12 +205,6 @@ public partial class MainWindow : Window
             HideSwitchLayoutCards();
             StatusTextBlock.Text = "레이아웃 선택을 취소했습니다.";
             e.Handled = true;
-            return;
-        }
-
-        // 텍스트 입력란(예: 탐색 URL 창)에 포커스가 있으면 임의 키 단축키가 입력을 가로채지 않도록 무시한다.
-        if (Keyboard.FocusedElement is TextBoxBase)
-        {
             return;
         }
 
@@ -239,6 +250,26 @@ public partial class MainWindow : Window
         var action = _shortcutSettings.GetAction(virtualKey);
         if (action is null)
         {
+            if (resolvedKey == Key.F9 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                e.Handled = true;
+                if (pressed && !isRepeat) ToggleChat_Click(this, e);
+                return;
+            }
+            if (resolvedKey is Key.F7 or Key.F8 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                e.Handled = true;
+                if (pressed && !isRepeat)
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (_closed || !IsEnabled || IsEditingText()) return;
+                        if (resolvedKey == Key.F8) MoveStream(_selectedSlot);
+                        else if (_explorerPanel is { } panel && panel.Browser.IsKeyboardFocusWithin)
+                            ShowStreamBatch(panel.CurrentUrl, _selectedSlot);
+                        else ShowStreamBatch();
+                    }));
+                return;
+            }
             if (_isSyncEditMode && resolvedKey == Key.F6 && Keyboard.Modifiers == ModifierKeys.None)
             {
                 e.Handled = true;
@@ -248,7 +279,8 @@ public partial class MainWindow : Window
         }
 
         // Tab(포커스 이동)·Alt(메뉴 활성화)에 매핑된 단축키는 기본 동작을 막기 위해 이벤트를 소비한다.
-        if (action is ShortcutAction.MuteAll or ShortcutAction.SyncMode or ShortcutAction.FocusView || virtualKey is ShortcutKeyResolver.VkTab or ShortcutKeyResolver.VkMenu)
+        if (action is ShortcutAction.MuteAll or ShortcutAction.SyncMode or ShortcutAction.FocusView or ShortcutAction.Highlight ||
+            virtualKey is ShortcutKeyResolver.VkTab or ShortcutKeyResolver.VkMenu)
         {
             e.Handled = true;
         }
@@ -266,6 +298,9 @@ public partial class MainWindow : Window
 
         switch (action)
         {
+            case ShortcutAction.Highlight:
+                if (pressed && !isRepeat) MarkRecordingHighlight();
+                break;
             case ShortcutAction.Remove:
                 // 카드 선택 후 싱크 해제를 기다리는 동안 반복 입력이나 늦은 WebView 메시지로
                 // 이전 레이아웃의 제거 버튼이 다시 열리지 않게 한다. 키 해제는 항상 처리한다.
@@ -323,16 +358,40 @@ public partial class MainWindow : Window
         editing && action is ShortcutAction.Remove or ShortcutAction.Swap &&
         virtualKey is ShortcutKeyResolver.VkControl or ShortcutKeyResolver.VkShift;
 
+    private bool IsEditingText(object? source = null)
+    {
+        // Native chat accelerators can arrive before the browser reports DOM focus.
+        if (Chat.Pages.IsKeyboardFocusWithin || source is Visual visual && Chat.Pages.IsAncestorOf(visual)) return true;
+        if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox { IsEditable: true } ||
+            source is TextBoxBase or PasswordBox or ComboBox { IsEditable: true }) return true;
+        var browser = source as Microsoft.Web.WebView2.Wpf.WebView2 ??
+            Keyboard.FocusedElement as Microsoft.Web.WebView2.Wpf.WebView2;
+        return browser != null && (browser == _explorerPanel?.Browser ? _explorerPanel.EditingText :
+            _slots.Any(slot => slot.Browser == browser && slot.EditingText));
+    }
+
+    private void ReleaseHeldShortcut(int virtualKey)
+    {
+        var action = _shortcutSettings.GetAction(virtualKey);
+        if (action == ShortcutAction.Remove && _removing) SetRemoveModeActive(false);
+        if (action == ShortcutAction.Swap && _swapModeKeyboardPollTimer.IsEnabled) SetSwapModeActive(false);
+    }
+
     private void OnSlotKeyStateChanged(int virtualKey, bool pressed)
     {
-        if (pressed && virtualKey == ShortcutSettings.VkEscape && _isSyncEditMode)
+        if (!pressed)
+        {
+            ReleaseHeldShortcut(virtualKey);
+            return;
+        }
+        if (IsEditingText()) return;
+        if (virtualKey == ShortcutSettings.VkEscape && _isSyncEditMode)
         {
             ExitSyncMode();
             return;
         }
 
-        if (Keyboard.FocusedElement is TextBoxBase) return;
-        if (pressed && virtualKey == ShortcutSettings.VkEscape && _focusedView && CanToggleFocus)
+        if (virtualKey == ShortcutSettings.VkEscape && _focusedView && CanToggleFocus)
         {
             ToggleFocus();
             return;
@@ -365,6 +424,9 @@ public partial class MainWindow : Window
         _explorerPanel = explorerPanel;
         _explorerPanel.HostDragStarted += ShowLayoutCards;
         _explorerPanel.HostDragCompleted += HideLayoutCards;
+        _explorerPanel.ChannelsRequested += ShowChannels;
+        _explorerPanel.OpenRequested += url =>
+            ShowStreamBatch(url, url.Trim().IndexOfAny(['\r', '\n']) < 0 ? _selectedSlot : null);
         ExplorerHost.Content = _explorerPanel;
     }
 
@@ -381,6 +443,12 @@ public partial class MainWindow : Window
             slotView.SlotSelected += SelectSlot;
             slotView.PlaybackStateChanged += _ => QueueAppStateSave();
             slotView.PlaybackStateChanged += _ => _mixer?.Refresh();
+            slotView.PlaybackStateChanged += _ => RefreshChat();
+            slotView.ChatSourceChanged += () =>
+            {
+                Chat.InvalidateSource(slotView);
+                RefreshChat();
+            };
             slotView.RetryRequested += RetryRestore;
             slotView.LocationReplaced += slot =>
             {
@@ -392,6 +460,8 @@ public partial class MainWindow : Window
             slotView.VolumeChanged += _ => _mixer?.Refresh();
             slotView.StreamUrlDropRequested += SlotView_StreamUrlDropRequested;
             slotView.SlotSwapRequested += SlotView_SlotSwapRequested;
+            slotView.OpenHereRequested += slot => ShowStreamBatch("", slot);
+            slotView.MoveRequested += MoveStream;
             slotView.DroppedOutsideApp += SlotView_DroppedOutsideApp;
             slotView.RemoveSlotRequested += SlotView_RemoveSlotRequested;
             slotView.SoopPlaybackLimitDetected += SlotView_SoopPlaybackLimitDetected;
@@ -399,7 +469,7 @@ public partial class MainWindow : Window
             slotView.KeyStateChanged += OnSlotKeyStateChanged;
             slotView.UndoLayoutRequested += () =>
             {
-                if (Keyboard.FocusedElement is not TextBoxBase) UndoLayout_Click(this, new RoutedEventArgs());
+                if (!IsEditingText()) UndoLayout_Click(this, new RoutedEventArgs());
             };
             slotView.SwapDragCompleted += ReconcileSwapModeWithKeyboardState;
             _slots.Add(slotView);
@@ -452,6 +522,7 @@ public partial class MainWindow : Window
     {
         _focusedView = false;
         _selectedLayout = null;
+        RefreshChat();
         RefreshFocus();
         SlotsGrid.Children.Clear();
         SlotsGrid.RowDefinitions.Clear();
@@ -536,6 +607,7 @@ public partial class MainWindow : Window
     {
         _focusedView = false;
         _selectedLayout = layout;
+        RefreshChat();
         SlotsGrid.Children.Clear();
         SlotsGrid.RowDefinitions.Clear();
         SlotsGrid.ColumnDefinitions.Clear();
@@ -553,7 +625,7 @@ public partial class MainWindow : Window
             StopPlaybackForHiddenSlots(layout.Slots.Select(slot => slot.SlotId).ToHashSet());
         }
 
-        StatusTextBlock.Text = $"Layout applied: {layout.Name} ({layout.GridColumns}x{layout.GridRows}, {layout.EffectiveSlotCount} visible slots)";
+        StatusTextBlock.Text = $"'{layout.Name}' 레이아웃을 적용했습니다. {layout.GridColumns}×{layout.GridRows} 격자 · 화면 {layout.EffectiveSlotCount}개";
         UpdateLayoutPickerButton();
         QueueAppStateSave();
     }
@@ -853,7 +925,7 @@ public partial class MainWindow : Window
                 startSlotId + SlotProfileGroupMapping.SlotsPerProfileGroup - 1);
             options.Add(new BrowserDataGroupOption(
                 groupsById[groupId],
-                $"Group {groupId} (슬롯 {startSlotId}~{endSlotId})"));
+                $"그룹 {groupId} ({startSlotId}~{endSlotId}번 화면)"));
         }
 
         return options;
@@ -897,6 +969,11 @@ public partial class MainWindow : Window
         return (reloadedCount, failureCount);
     }
 
+    private void HighlightMenu_Click(object sender, RoutedEventArgs e) => MarkRecordingHighlight();
+
+    private void MarkRecordingHighlight() =>
+        StatusTextBlock.Text = _recordingWindow?.MarkHighlight() ?? "현재 녹화 중인 파일이 없습니다.";
+
     private void RecordingButton_Click(object sender, RoutedEventArgs e)
     {
         if (_restartPending || _closed) return;
@@ -920,6 +997,7 @@ public partial class MainWindow : Window
             Owner = this
         };
         _recordingWindow = window;
+        window.SetHighlightKey(_shortcutSettings.HighlightKey);
         window.SummaryChanged += (summary, lowSpace) =>
         {
             RecordingButton.Content = $"● 녹화 {summary.Active}" +
@@ -939,6 +1017,9 @@ public partial class MainWindow : Window
     private void ApplyShortcutSettings(ShortcutSettings settings)
     {
         _shortcutSettings = settings;
+        HighlightMenu.InputGestureText = settings.HighlightKey.Name;
+        _recordingWindow?.SetHighlightKey(settings.HighlightKey);
+        UpdateStreamMenuGestures();
         RefreshFocus();
         UpdateSyncManageTooltip();
         ApplyShortcutLabelsToSlots();
@@ -956,8 +1037,8 @@ public partial class MainWindow : Window
             $"제거 {_shortcutSettings.RemoveKey.Name} · " +
             $"교체 {_shortcutSettings.SwapKey.Name} · " +
             $"전환 {_shortcutSettings.SwitchKey.Name} · " +
-            $"사이드바 {_shortcutSettings.ToggleExplorerKey.Name} · " +
-            $"전체 음소거 {_shortcutSettings.MuteAllKey.Name} · 싱크 {_shortcutSettings.SyncModeKey.Name} · 집중 {_shortcutSettings.FocusKey.Name}.";
+            $"탐색 {_shortcutSettings.ToggleExplorerKey.Name} · " +
+            $"전체 음소거 {_shortcutSettings.MuteAllKey.Name} · 싱크 {_shortcutSettings.SyncModeKey.Name} · 집중 보기 {_shortcutSettings.FocusKey.Name} · 하이라이트 {_shortcutSettings.HighlightKey.Name}.";
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -970,7 +1051,7 @@ public partial class MainWindow : Window
                 RefreshWorkspaceComboBox();
                 if (!await ApplyWorkspaceAsync(_loadedAppState.LastSession, setActiveWorkspace: false)) return;
                 SelectSlotFromState(_loadedAppState.SelectedSlotId);
-                StatusTextBlock.Text = $"Last session restored. Presets are stored under: {_presetStorageService.DataFolder}";
+                StatusTextBlock.Text = $"마지막 세션을 복원했습니다. 프리셋 저장 위치 · {_presetStorageService.DataFolder}";
                 return;
             }
 
@@ -1242,7 +1323,7 @@ public partial class MainWindow : Window
     private void ToggleExplorerButton_Click(object sender, RoutedEventArgs e)
     {
         SetExplorerPanelVisible(!_isExplorerPanelVisible);
-        StatusTextBlock.Text = _isExplorerPanelVisible ? "Explorer panel shown." : "Explorer panel hidden.";
+        StatusTextBlock.Text = _isExplorerPanelVisible ? "탐색 패널을 표시했습니다." : "탐색 패널을 숨겼습니다.";
     }
 
     private void LayoutPickerButton_Click(object sender, RoutedEventArgs e)
@@ -1309,7 +1390,7 @@ public partial class MainWindow : Window
         {
             _chromeWindowPlacementWatcher?.Dispose();
             Trace.WriteLine($"[ExternalBrowser] Slot {slot.SlotId} open failed: {ex}");
-            StatusTextBlock.Text = $"Slot {slot.SlotId}: 브라우저를 열지 못했습니다. {ex.Message}";
+            StatusTextBlock.Text = $"{slot.SlotId}번 화면에서 브라우저를 열지 못했습니다. {ex.Message}";
         }
     }
 
@@ -1430,13 +1511,13 @@ public partial class MainWindow : Window
 
         var targetSlotCount = _slotRemovalSelectionService.GetTargetSlotCount(visibleSlotIds.Count);
         var candidates = _layoutTemplateCandidateService.GetTemplatesForSlotCountOrTemporary(_layouts, targetSlotCount);
-        var removalLabel = string.Join(", ", removalSlotIds.Select(slotId => $"Slot {slotId}"));
+        var removalLabel = string.Join(", ", removalSlotIds.Select(slotId => $"{slotId}번"));
 
         _layoutCardMode = LayoutCardMode.Remove;
         _layoutCardPresenter.Show(candidates, SlotsGrid, LayoutCardMode.Remove);
         StatusTextBlock.Text = candidates.Count > 0
-            ? $"{removalLabel} 제거 예정. 슬롯 {targetSlotCount}개 레이아웃 카드를 선택하세요."
-            : $"{removalLabel} 제거 예정이지만 슬롯 {targetSlotCount}개에 맞는 레이아웃 템플릿이 없습니다.";
+            ? $"{removalLabel} 화면 제거 예정 · {targetSlotCount}화면 레이아웃 카드를 선택하세요."
+            : $"{removalLabel} 화면 제거 예정 · {targetSlotCount}화면 레이아웃이 없습니다.";
     }
 
     // 교체 모드(왼쪽 Shift 홀드): 보이는 모든 슬롯 위에 드래그용 오버레이를 표시한다.
@@ -1591,8 +1672,8 @@ public partial class MainWindow : Window
         _layoutCardPresenter.Show(candidates, SlotsGrid, LayoutCardMode.Add);
 
         StatusTextBlock.Text = candidates.Count > 0
-            ? $"레이아웃 카드 {candidates.Count}개 표시 중 (슬롯 {currentVisibleSlotCount + 1}개)."
-            : $"슬롯 {currentVisibleSlotCount + 1}개에 맞는 레이아웃 템플릿이 없습니다.";
+            ? $"{currentVisibleSlotCount + 1}화면 레이아웃 카드 {candidates.Count}개를 표시했습니다."
+            : $"{currentVisibleSlotCount + 1}화면 레이아웃이 없습니다.";
     }
 
     // 전체 레이아웃을 화면 수별로 묶어 표시한다. 버튼과 전환 단축키가 이 경로를 함께 사용한다.
@@ -1770,7 +1851,7 @@ public partial class MainWindow : Window
             await LoadDroppedStreamIntoSlotAsync(targetSlot, url, streamName);
             StatusTextBlock.Text =
                 $"'{template.Name}' 레이아웃으로 전환하고 " +
-                $"{(string.IsNullOrWhiteSpace(streamName) ? url : streamName)}을(를) Slot {slotId}에 배치했습니다.";
+                $"{slotId}번 화면에 방송을 배치했습니다. ({(string.IsNullOrWhiteSpace(streamName) ? url : streamName)})";
             return;
         }
 
@@ -1819,7 +1900,7 @@ public partial class MainWindow : Window
         var position = e.GetPosition(SlotsGrid);
         if (!TryGetDropTargetSlot(position, out var targetSlot) || targetSlot is null)
         {
-            StatusTextBlock.Text = "Drop the stream over a visible playback area.";
+            StatusTextBlock.Text = "방송을 재생할 화면 위에 놓으세요.";
             e.Handled = true;
             return;
         }
@@ -1907,7 +1988,9 @@ public partial class MainWindow : Window
         await NavigateSlotAsync(sourceSlot, result.SourceSlot.StreamUrl, result.SourceSlot.StreamName);
         await NavigateSlotAsync(targetSlot, result.TargetSlot.StreamUrl, result.TargetSlot.StreamName);
         SelectSlot(targetSlot);
-        StatusTextBlock.Text = $"Swapped Slot {sourceSlot.SlotId} with Slot {targetSlot.SlotId}.";
+        StatusTextBlock.Text = result.SourceSlot.StreamUrl == "about:blank"
+            ? $"{sourceSlot.SlotId}번 방송을 {targetSlot.SlotId}번 화면으로 옮겼습니다."
+            : $"{sourceSlot.SlotId}번과 {targetSlot.SlotId}번 방송의 위치를 서로 바꿨습니다.";
     }
 
     private async Task LoadDroppedStreamIntoSlotAsync(StreamSlotView targetSlot, string url, string? streamName)
@@ -1916,24 +1999,85 @@ public partial class MainWindow : Window
         await NavigateSlotAsync(targetSlot, url, streamName, applyMuteNew: true);
 
         StatusTextBlock.Text = string.IsNullOrWhiteSpace(streamName)
-            ? $"Dropped URL into Slot {targetSlot.SlotId}: {url}"
-            : $"Dropped {streamName} into Slot {targetSlot.SlotId}: {url}";
+            ? $"{targetSlot.SlotId}번 화면에 방송을 열었습니다. ({url})"
+            : $"{targetSlot.SlotId}번 화면에 방송을 열었습니다. ({streamName} · {url})";
     }
 
 
 
+
+    private IReadOnlyList<LayoutPreset> ShareLayouts()
+    {
+        // Older workspace files can refer to a shipped layout by ID. Never add it to the live picker here.
+        try
+        {
+            return _layouts.Concat(_layoutPresetService.LoadBuiltInLayouts())
+                .DistinctBy(l => l.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or
+            System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return _layouts;
+        }
+    }
+
+    private void SharePreset_Click(object sender, RoutedEventArgs e)
+    {
+        var layouts = ShareLayouts();
+        var sources = new List<PreparedWorkspace>();
+        if (_selectedLayout != null)
+            sources.Add(new(CaptureWorkspace("current", "현재 화면"), _selectedLayout));
+        foreach (var workspace in _workspaces)
+        {
+            var layout = RuntimeLayout.ForRestore(layouts, workspace.LayoutId)
+                .FirstOrDefault(l => l.Id == workspace.LayoutId);
+            if (layout != null) sources.Add(new(workspace, layout));
+        }
+        if (sources.Count == 0)
+        {
+            StatusTextBlock.Text = "공유할 화면 배치를 먼저 선택하세요.";
+            return;
+        }
+        new PresetShareDialog(_workspaces, layouts, sources) { Owner = this }.ShowDialog();
+    }
+
+    private async void ImportPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanArrangeStreams()) return;
+        var dialog = new PresetShareDialog(_workspaces, ShareLayouts()) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.Confirmed is not { } request || _closed) return;
+
+        await RunLayoutTransitionAsync(async () =>
+        {
+            var saved = PresetImportService.SaveConfirmed(request, _presetStorageService, _layoutPresetService);
+            if (!_customLayouts.Any(l => l.Id == saved.Layout.Id))
+                _customLayouts.Add(saved.Layout);
+            _layouts = _customLayouts;
+            UpsertWorkspace(saved.Workspace);
+            if (_activeWorkspace?.Id == saved.Workspace.Id) _activeWorkspace = null;
+            RefreshWorkspaceComboBox();
+            WorkspaceComboBox.SelectedItem = saved.Workspace;
+            if (dialog.ApplyNow.IsChecked == true)
+            {
+                if (!await ApplyWorkspaceAsync(saved.Workspace, setActiveWorkspace: true)) return;
+                StatusTextBlock.Text = $"'{saved.Workspace.Name}' 프리셋을 저장하고 적용했습니다.";
+            }
+            else StatusTextBlock.Text = $"'{saved.Workspace.Name}' 프리셋을 저장했습니다.";
+        });
+    }
 
     private async void LoadWorkspaceButton_Click(object sender, RoutedEventArgs e)
     {
         if (_layoutTransitionCoordinator.IsRunning) return;
         if (WorkspaceComboBox.SelectedItem is not WorkspacePreset workspace)
         {
-            StatusTextBlock.Text = "No preset is selected.";
+            StatusTextBlock.Text = "불러올 프리셋을 선택하세요.";
             return;
         }
 
         if (!await ApplyWorkspaceAsync(workspace, setActiveWorkspace: true)) return;
-        StatusTextBlock.Text = $"Preset loaded: {workspace.Name}";
+        StatusTextBlock.Text = $"'{workspace.Name}' 프리셋을 불러왔습니다.";
     }
 
     private void SaveCurrentWorkspaceButton_Click(object sender, RoutedEventArgs e)
@@ -1950,7 +2094,7 @@ public partial class MainWindow : Window
         _presetStorageService.SaveWorkspaces(_workspaces);
         RefreshWorkspaceComboBox();
         QueueAppStateSave();
-        StatusTextBlock.Text = $"Preset saved: {updatedWorkspace.Name}";
+        StatusTextBlock.Text = $"'{updatedWorkspace.Name}' 프리셋을 저장했습니다.";
     }
 
     private void SaveWorkspaceAsButton_Click(object sender, RoutedEventArgs e)
@@ -2005,7 +2149,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                failures.Add($"Group {group.Key}");
+                failures.Add($"그룹 {group.Key}");
             }
         }
 
@@ -2018,7 +2162,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                failures.Add($"Slot {slot.SlotId}: {ex.Message}");
+                failures.Add($"{slot.SlotId}번 화면 · {ex.Message}");
             }
         }
 
@@ -2107,11 +2251,12 @@ public partial class MainWindow : Window
         }
 
         _selectedSlot = slot;
+        RefreshChat();
         _selectedSlot.SetSelected(true);
         RefreshListening();
         ScheduleQuality();
         if (_focusedView) RefreshFocus();
-        StatusTextBlock.Text = $"Selected Slot {slot.SlotId} / Group {slot.ProfileGroupId}";
+        StatusTextBlock.Text = $"{slot.SlotId}번 화면(그룹 {slot.ProfileGroupId})을 선택했습니다.";
         QueueAppStateSave();
     }
 
@@ -2135,7 +2280,7 @@ public partial class MainWindow : Window
         _presetStorageService.SaveWorkspaces(_workspaces);
         RefreshWorkspaceComboBox();
         QueueAppStateSave();
-        StatusTextBlock.Text = $"Preset saved as: {workspace.Name}";
+        StatusTextBlock.Text = $"'{workspace.Name}' 프리셋을 저장했습니다.";
     }
 
     private WorkspacePreset CaptureWorkspace(string id, string name)
@@ -2377,7 +2522,19 @@ public partial class MainWindow : Window
 
     private void SetExplorerPanelVisible(bool isVisible)
     {
+        if (Chat.Visibility == Visibility.Visible)
+        {
+            HideChat();
+            isVisible = true;
+        }
         _isExplorerPanelVisible = isVisible;
+        UpdateSidebar();
+        QueueAppStateSave();
+    }
+
+    private void UpdateSidebar()
+    {
+        var isVisible = _isExplorerPanelVisible || Chat.Visibility == Visibility.Visible;
 
         if (!isVisible && ExplorerColumn.Width.Value > 0)
         {
@@ -2386,12 +2543,11 @@ public partial class MainWindow : Window
 
         ExplorerBorder.Visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
         ExplorerGridSplitter.Visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
-        ExplorerColumn.Width = isVisible ? _lastExplorerColumnWidth : new GridLength(0);
+        if (!isVisible || ExplorerColumn.Width.Value == 0)
+            ExplorerColumn.Width = isVisible ? _lastExplorerColumnWidth : new GridLength(0);
         ExplorerSplitterColumn.Width = isVisible ? new GridLength(6) : new GridLength(0);
-        ToggleExplorerIcon.Source = isVisible ? SidebarCloseIcon : SidebarOpenIcon;
         UpdateExplorerToggleTooltip();
         QueueRefreshOverlayPlacements();
-        QueueAppStateSave();
     }
 
     private void QueueRefreshOverlayPlacements()
@@ -2404,17 +2560,35 @@ public partial class MainWindow : Window
     private void RefreshOverlayPlacements()
     {
         _layoutCardPresenter.RefreshPlacement();
+        if (ChannelAlert.IsOpen && ChannelAlert.PlacementTarget is { IsVisible: true } target &&
+            ChannelAlert.Child is { } child && PresentationSource.FromVisual(child) is HwndSource source &&
+            source.Handle != IntPtr.Zero)
+        {
+            // Match the slot overlays: move the popup HWND in screen pixels without taking focus.
+            var point = target.PointToScreen(new Point(ChannelAlert.HorizontalOffset, ChannelAlert.VerticalOffset));
+            const uint noSize = 0x0001, noZOrder = 0x0004, noActivate = 0x0010;
+            SetWindowPos(source.Handle, IntPtr.Zero, (int)Math.Round(point.X), (int)Math.Round(point.Y),
+                0, 0, noSize | noZOrder | noActivate);
+        }
         foreach (var slot in _slots)
         {
             slot.RefreshOverlayPlacement();
         }
     }
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+
     // 사이드바 토글 버튼 툴팁에 현재 상태와 단축키를 함께 표시한다.
     private void UpdateExplorerToggleTooltip()
     {
+        var useF9 = _shortcutSettings.GetAction(KeyInterop.VirtualKeyFromKey(Key.F9)) == null;
+        ChatMenu.InputGestureText = useF9 ? "F9" : "";
+        ToggleChatButton.ToolTip = useF9 ? "채팅 패널 (F9)" : "채팅 패널";
         var keyLabel = _shortcutSettings.ToggleExplorerKey.Name;
-        ToggleExplorerButton.ToolTip = _isExplorerPanelVisible
+        var isVisible = _isExplorerPanelVisible && Chat.Visibility != Visibility.Visible;
+        ToggleExplorerIcon.Source = isVisible ? SidebarCloseIcon : SidebarOpenIcon;
+        ToggleExplorerButton.ToolTip = isVisible
             ? $"탐색 숨김 ({keyLabel})"
             : $"탐색 표시 ({keyLabel})";
     }
@@ -2460,6 +2634,8 @@ public partial class MainWindow : Window
         _updateCheckTimer.Stop();
         if (CanSaveSession) FlushAppStateSave();
         _closed = true;
+        Chat.Reset();
+        StopChannelMonitoring();
         _qualityDelay?.Cancel();
         _restore.Dispose();
     }
@@ -2469,7 +2645,7 @@ public partial class MainWindow : Window
         var targetSlots = GetVisibleNonBlankSlots();
         if (targetSlots.Length == 0)
         {
-            StatusTextBlock.Text = "화질을 적용할 재생 중인 슬롯이 없습니다.";
+            StatusTextBlock.Text = "화질을 적용할 방송이 없습니다.";
             return;
         }
 
@@ -2549,7 +2725,7 @@ public partial class MainWindow : Window
         var groupId = triggeringSlot.ProfileGroupId;
         if (!_recoveringSoopLimitGroups.Add(groupId))
         {
-            StatusTextBlock.Text = $"SOOP Group {groupId} 복구가 이미 진행 중입니다.";
+            StatusTextBlock.Text = $"SOOP 그룹 {groupId} 복구가 이미 진행 중입니다.";
             return false;
         }
 
@@ -2572,7 +2748,7 @@ public partial class MainWindow : Window
                 _lastSoopLimitRecoveryByGroup.TryGetValue(groupId, out var lastRecoveryAt) &&
                 now - lastRecoveryAt < SoopGroupRecoveryCooldown)
             {
-                StatusTextBlock.Text = $"SOOP 방송 개수 경고 감지: Group {groupId} 복구 쿨다운 중입니다.";
+                StatusTextBlock.Text = $"SOOP 동시 시청 수 경고를 감지했습니다. 그룹 {groupId} 복구를 잠시 기다리는 중입니다.";
                 return false;
             }
 
@@ -2601,7 +2777,7 @@ public partial class MainWindow : Window
             }
 
             StatusTextBlock.Text =
-                $"SOOP {recoveryReason}: Group {groupId} {slotsToRestore.Length}개 화면을 재동기화합니다.";
+                $"SOOP {recoveryReason} · 그룹 {groupId}의 화면 {slotsToRestore.Length}개를 다시 동기화합니다.";
 
             foreach (var slot in slotsToClear)
             {
@@ -2619,7 +2795,7 @@ public partial class MainWindow : Window
             }
 
             StatusTextBlock.Text =
-                $"SOOP Group {groupId} 재동기화 완료: {slotsToRestore.Length}개 화면을 다시 로드했습니다.";
+                $"SOOP 그룹 {groupId} 재동기화 완료: {slotsToRestore.Length}개 화면을 다시 로드했습니다.";
             Trace.WriteLine(
                 $"[{DateTimeOffset.Now:O}] SOOP recovery completed: Group={groupId}, Restored={slotsToRestore.Length}");
             UpdateDiagnostics();
@@ -2631,7 +2807,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusTextBlock.Text = $"SOOP Group {groupId} 재동기화 실패: {ex.Message}";
+            StatusTextBlock.Text = $"SOOP 그룹 {groupId} 재동기화 실패: {ex.Message}";
             Trace.WriteLine(
                 $"[{DateTimeOffset.Now:O}] SOOP recovery failed: Group={groupId}, Error={ex}");
             return false;
@@ -2665,14 +2841,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        StatusTextBlock.Text = $"{statusPrefix} {slotList.Length} slot(s).";
+        StatusTextBlock.Text = $"{statusPrefix} {slotList.Length}개를 비우는 중입니다.";
 
         foreach (var slot in slotList)
         {
             await slot.ClearAsync();
         }
 
-        StatusTextBlock.Text = $"Cleared {slotList.Length} slot(s).";
+        StatusTextBlock.Text = $"화면 {slotList.Length}개를 비웠습니다.";
         UpdateDiagnostics();
     }
 
@@ -2687,7 +2863,7 @@ public partial class MainWindow : Window
                 !slot.CurrentUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        await ClearSlotsAsync(hiddenNonBlankSlots, "Clearing hidden slots");
+        await ClearSlotsAsync(hiddenNonBlankSlots, "숨겨진 화면");
     }
 
     private Task ApplyQualityPolicyToSlotsAsync(IReadOnlyList<StreamSlotView> targetSlots)
@@ -2832,11 +3008,11 @@ public partial class MainWindow : Window
     {
         var snapshot = _diagnosticsService.Capture();
         var cpuText = snapshot.WebViewCpuPercent is null
-            ? "CPU sampling..."
+            ? "CPU 측정 중…"
             : $"CPU {snapshot.WebViewCpuPercent.Value:F1}%";
 
         DiagnosticsTextBlock.Text =
-            $"WebView2 {snapshot.WebViewProcessCount} proc | {cpuText} | WS {snapshot.WebViewWorkingSetMegabytes:F0} MB | Private {snapshot.WebViewPrivateMemoryMegabytes:F0} MB";
+            $"WebView2 프로세스 {snapshot.WebViewProcessCount}개 | {cpuText} | 작업 집합 {snapshot.WebViewWorkingSetMegabytes:F0} MB | 전용 메모리 {snapshot.WebViewPrivateMemoryMegabytes:F0} MB";
     }
 
     // ===== 커스텀 타이틀바(WindowChrome) 창 제어 =====

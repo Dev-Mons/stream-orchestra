@@ -19,7 +19,7 @@ public sealed class RecordingExitTests
             window.Closed += (_, _) => closed.TrySetResult();
             try
             {
-                window.Show();
+                TestWindowHost.ShowHidden(window);
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var request = new RecordingRequest("https://play.sooplive.com/test", folder.FullName, "best", DateTimeOffset.Now);
                 window.Track(new RecordingSessionViewModel("job", request), job.Task);

@@ -343,7 +343,7 @@ public sealed class MainWindowSessionTests(DesktopDispatcher desktop)
                 try
                 {
                     window.ExplorerHost.Content = null;
-                    window.Show();
+                    TestWindowHost.ShowHidden(window);
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     window.ToggleExplorerButton.RaiseEvent(new System.Windows.RoutedEventArgs(
                         System.Windows.Controls.Button.ClickEvent));

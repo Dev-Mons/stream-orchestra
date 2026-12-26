@@ -56,6 +56,7 @@ public sealed class SoopRecordingService : IDisposable
     public static bool IsSupportedSoopUrl(string? value)
     {
         if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) ||
+            uri.UserInfo.Length != 0 ||
             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
         {
             return false;
@@ -98,6 +99,13 @@ public sealed class SoopRecordingService : IDisposable
             "--windows-filenames",
             "--trim-filenames", "180"
         ];
+        if (request.Scheduled)
+        {
+            // The scheduler owns the retry budget, including extractor and fragment failures.
+            arguments.AddRange(["--retries", "0", "--fragment-retries", "0",
+                "--extractor-retries", "0", "--file-access-retries", "0",
+                "--abort-on-unavailable-fragments"]);
+        }
         if (hasUsername)
         {
             arguments.Add("--username");
@@ -198,10 +206,16 @@ public sealed class SoopRecordingService : IDisposable
             else
                 ReportLine(output, line);
         };
+        var failure = RecordingFailure.Unknown;
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) stderr.TrySetResult();
-            else ReportLine(output, e.Data);
+            else
+            {
+                var category = RecordingFailurePolicy.FromDiagnostic(e.Data);
+                if (category > failure) failure = category;
+                ReportLine(output, e.Data);
+            }
         };
 
         lock (_sync)
@@ -255,7 +269,9 @@ public sealed class SoopRecordingService : IDisposable
                 lock (_sync) stdout.TrySetCanceled();
             }
             FinalizingOutput?.Invoke();
-            return await VerifyAsync(process.ExitCode, requested, forced);
+            var result = await VerifyAsync(process.ExitCode, requested, forced);
+            return requested || cancellationToken.IsCancellationRequested || process.ExitCode == 0
+                ? result : result with { Failure = failure };
         }
         finally
         {

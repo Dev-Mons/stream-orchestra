@@ -1,5 +1,11 @@
 namespace StreamOrchestra.App.Models;
 
+// When stderr contains multiple diagnostics, terminal causes outrank transient ones.
+internal enum RecordingFailure
+{
+    Unknown, Transient, Ended, Authentication, Permission, DiskFull
+}
+
 public enum RecordingCompletion
 {
     Completed,
@@ -23,4 +29,5 @@ public sealed record RecordingResult(RecordingCompletion Completion, int ExitCod
     public string? OutputPath { get; init; }
     public long Bytes { get; init; }
     public bool Forced { get; init; }
+    internal RecordingFailure Failure { get; init; }
 }

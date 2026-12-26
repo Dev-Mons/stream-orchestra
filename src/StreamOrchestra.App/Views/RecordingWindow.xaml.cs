@@ -5,7 +5,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -21,13 +23,18 @@ public partial class RecordingWindow : Window
     private readonly RecordingCatalogStorageService _catalogStorage;
     private readonly Func<int, bool>? _confirmExit;
     private readonly RecordingHistoryService _history;
-    private readonly CancellationTokenSource _historyLifetime = new();
+    private readonly ICollectionView _highlightView;
+    private ShortcutKey _highlightKey = new ShortcutSettings().HighlightKey;
+    internal Action<string> CopyHighlightText { get; init; } = Clipboard.SetText;
+    private readonly CancellationTokenSource _windowLifetime = new();
     private readonly RecordingMonitor _monitor = new();
     private bool _lowSpace;
     internal event Action<RecordingSummary, bool>? SummaryChanged;
-    private readonly SoopStreamMetadataService _metadataService = new();
+    private readonly Func<string, RecordingRequest, CancellationToken, Task<SoopResolvedStreamMetadata>> _resolveMetadata;
+    internal Task ThumbnailRefresh { get; private set; } = Task.CompletedTask;
     private readonly ObservableCollection<RecordingSessionViewModel> _recordings = [];
     private readonly Dictionary<RecordingSessionViewModel, Task<RecordingResult>> _recordingTasks = [];
+    private readonly RecordingScheduler _scheduler;
     private readonly DispatcherTimer _uiTimer;
     private readonly string? _suggestedUrl;
     private readonly ICollectionView _recordingsView;
@@ -43,13 +50,28 @@ public partial class RecordingWindow : Window
     public RecordingWindow(string? suggestedUrl = null) : this(suggestedUrl, new(), GetDefaultOutputFolder(), null, new()) { }
 
     internal RecordingWindow(string? suggestedUrl, RecordingCatalogStorageService storage,
-        string outputFolder, Func<int, bool>? confirmExit, RecordingToolService tools)
+        string outputFolder, Func<int, bool>? confirmExit, RecordingToolService tools,
+        Func<string, RecordingRequest, CancellationToken, Task<SoopResolvedStreamMetadata>>? resolveMetadata = null,
+        TimeProvider? clock = null, Func<string, CancellationToken, Task<string?>>? lookup = null)
     {
         _toolService = tools;
+        _resolveMetadata = resolveMetadata ?? new SoopStreamMetadataService().ResolveAsync;
         _catalogStorage = storage;
         _confirmExit = confirmExit;
+        _scheduler = new(clock ?? TimeProvider.System, MaxConcurrentRecordings, _recordingTasks.Keys,
+            () => ExitPending, lookup ?? SoopChannel.LookupAsync,
+            folder => ReadSpace(Path.GetPathRoot(folder) ?? "")?.Free <= (1L << 30),
+            StartScheduled, session => session.RequestStop());
         InitializeComponent();
-        _history = new(storage.DataFolder);
+        _history = new(storage.DataFolder, clock);
+        if (_history.Highlights.LoadError is { } error) HighlightFeedback.Text = error;
+        SetHighlightKey(_highlightKey);
+        PreviewKeyDown += RecordingWindow_PreviewKeyDown;
+        _highlightView = CollectionViewSource.GetDefaultView(_history.Highlights.Items);
+        _highlightView.Filter = item => ((RecordingHighlight)item).Matches(HighlightSearch.Text);
+        HighlightList.ItemsSource = _highlightView;
+        _highlightView.CollectionChanged += (_, _) => RefreshHighlightSelection();
+        RefreshHighlightSelection();
         _history.SaveFailed += message =>
         {
             HistoryWarning.Text = "이력 저장 실패 · " + message;
@@ -82,7 +104,7 @@ public partial class RecordingWindow : Window
         _uiTimer.Start();
         RefreshChrome();
         RefreshDiskSpace();
-        _ = RefreshMissingThumbnailsAsync();
+        ThumbnailRefresh = RefreshMissingThumbnailsAsync();
 
         if (!string.IsNullOrWhiteSpace(_suggestedUrl))
         {
@@ -109,9 +131,16 @@ public partial class RecordingWindow : Window
     private async Task ShowAddRecordingDialogAsync(string? suggestedUrl = null)
     {
         if (ExitPending) return;
-        var dialog = new AddRecordingDialog(suggestedUrl) { Owner = this };
+        var dialog = new AddRecordingDialog(suggestedUrl, _outputFolder) { Owner = this };
         if (dialog.ShowDialog() != true)
         {
+            return;
+        }
+
+        if (dialog.Schedule is not null)
+        {
+            if (await EnsureRecordingToolsAsync() && !ExitPending && !AddSchedule(dialog))
+                MessageBox.Show(this, "중복 방송입니다. 기존 예약을 취소하거나 녹화를 중지한 뒤 다시 시도하세요.", "예약 확인");
             return;
         }
 
@@ -152,7 +181,8 @@ public partial class RecordingWindow : Window
             dialog.Username,
             dialog.Password);
         var metadata = await TryResolveMetadataAsync(request);
-        if (ExitPending) return;
+        if (ExitPending || _recordings.Any(r => r.StreamUrl.Equals(request.StreamUrl, StringComparison.OrdinalIgnoreCase)))
+            return;
         var recording = new RecordingSessionViewModel(
             Guid.NewGuid().ToString("N"),
             request,
@@ -168,6 +198,45 @@ public partial class RecordingWindow : Window
         await StartRecordingSessionAsync(recording, dialog.Username, dialog.Password);
     }
 
+    internal bool AddSchedule(AddRecordingDialog dialog)
+    {
+        if (ExitPending || dialog.Schedule is not { } schedule) return false;
+        var session = _recordings.FirstOrDefault(r =>
+            r.StreamUrl.Equals(dialog.StreamUrl, StringComparison.OrdinalIgnoreCase));
+        if (session == null)
+        {
+            session = new RecordingSessionViewModel(Guid.NewGuid().ToString("N"),
+                new(dialog.StreamUrl, schedule.OutputFolder, dialog.QualityId, DateTimeOffset.Now));
+            session.PropertyChanged += Recording_PropertyChanged;
+            _recordings.Add(session);
+        }
+        RecordingSearchTextBox.Clear();
+        RecordingListBox.SelectedItem = session;
+        RecordingListBox.ScrollIntoView(session);
+        if (session.HasSchedule || session.IsActive || _recordingTasks.ContainsKey(session)) return false;
+        session.ConfigureSchedule(dialog.QualityId, schedule.OutputFolder, dialog.RequiresCredentials);
+        _scheduler.Arm(session, schedule);
+        return true;
+    }
+
+    private void StartScheduled(RecordingSessionViewModel recording, string broadcast, string? username, string? password)
+    {
+        if (_toolService.FindExecutable() is not { } executable ||
+            _toolService.FindFfmpegExecutable() is not { } ffmpeg)
+        {
+            _scheduler.Pause(recording, "녹화 도구 설치 필요 · 일시 정지");
+            return;
+        }
+        recording.History = _history;
+        Track(recording, recording.StartAsync(executable, ffmpeg, recording.OutputFolder, username, password, broadcast));
+    }
+
+    private void CancelSchedule_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ExitPending && sender is Button { DataContext: RecordingSessionViewModel session })
+            _scheduler.Cancel(session);
+    }
+
     private async void RecordingPrimaryActionButton_Click(object sender, RoutedEventArgs e)
     {
         if (ExitPending) return;
@@ -176,6 +245,11 @@ public partial class RecordingWindow : Window
             return;
         }
 
+        if (recording.HasSchedule && !recording.SchedulePaused)
+        {
+            _scheduler.Cancel(recording);
+            return;
+        }
         if (recording.CanStop)
         {
             recording.RequestStop();
@@ -197,6 +271,12 @@ public partial class RecordingWindow : Window
             password = credentialsDialog.Password;
         }
 
+        if (recording.Schedule is { } schedule)
+        {
+            if (await EnsureRecordingToolsAsync() && _recordings.Contains(recording) && recording.SchedulePaused)
+                _scheduler.Arm(recording, schedule, username, password);
+            return;
+        }
         await StartRecordingSessionAsync(recording, username, password);
     }
 
@@ -205,12 +285,12 @@ public partial class RecordingWindow : Window
         string? username = null,
         string? password = null)
     {
-        if (ExitPending || recording.IsActive)
+        if (ExitPending || recording.IsActive || recording.HasSchedule)
         {
             return;
         }
 
-        if (_recordings.Count(candidate => candidate.IsActive) >= MaxConcurrentRecordings)
+        if (_recordingTasks.Count >= MaxConcurrentRecordings)
         {
             MessageBox.Show(
                 this,
@@ -237,16 +317,17 @@ public partial class RecordingWindow : Window
         if (string.IsNullOrWhiteSpace(recording.ThumbnailSource))
         {
             var metadataRequest = recording.Request with { Username = username, Password = password };
-            var metadata = await TryResolveMetadataAsync(metadataRequest);
-            if (metadata is not null)
-            {
-                recording.UpdateMetadata(metadata);
-                SaveCatalog();
-            }
+            await RefreshMetadataAsync(recording, metadataRequest);
         }
 
-        if (ExitPending || recording.IsActive || !_recordings.Contains(recording) ||
-            _recordingTasks.Count >= MaxConcurrentRecordings) return;
+        if (ExitPending || recording.IsActive || recording.HasSchedule || !_recordings.Contains(recording)) return;
+        var duplicate = _scheduler.Duplicate(recording);
+        if (duplicate || _recordingTasks.Count >= MaxConcurrentRecordings)
+        {
+            recording.SetSchedule(null, duplicate
+                ? "중복 방송 · 이미 녹화 중이라 건너뜀" : "동시 5개 한도 · 녹화 시작 불가");
+            return;
+        }
         recording.History = _history;
         var task = recording.StartAsync(
             executablePath,
@@ -275,7 +356,7 @@ public partial class RecordingWindow : Window
     {
         try
         {
-            await task;
+            _scheduler.Completed(recording, await task);
         }
         finally
         {
@@ -288,6 +369,7 @@ public partial class RecordingWindow : Window
 
     private async Task<SoopResolvedStreamMetadata?> TryResolveMetadataAsync(RecordingRequest request)
     {
+        if (_windowLifetime.IsCancellationRequested) return null;
         var executablePath = _toolService.FindExecutable();
         if (executablePath is null)
         {
@@ -298,7 +380,7 @@ public partial class RecordingWindow : Window
         SystemStatusTextBlock.Text = "실제 방송 정보와 썸네일을 불러오는 중";
         try
         {
-            return await _metadataService.ResolveAsync(executablePath, request);
+            return await _resolveMetadata(executablePath, request, _windowLifetime.Token);
         }
         catch
         {
@@ -307,8 +389,20 @@ public partial class RecordingWindow : Window
         finally
         {
             _isLoadingMetadata = false;
-            RefreshChrome();
+            if (!_windowLifetime.IsCancellationRequested) RefreshChrome();
         }
+    }
+
+    private async Task RefreshMetadataAsync(RecordingSessionViewModel recording, RecordingRequest request)
+    {
+        var metadata = await TryResolveMetadataAsync(request);
+        if (metadata is null || _windowLifetime.IsCancellationRequested || !_recordings.Contains(recording))
+        {
+            return;
+        }
+
+        recording.UpdateMetadata(metadata);
+        SaveCatalog();
     }
 
     private async Task RefreshMissingThumbnailsAsync()
@@ -319,16 +413,17 @@ public partial class RecordingWindow : Window
             return;
         }
 
-        foreach (var recording in _recordings.Where(recording =>
-                     string.IsNullOrWhiteSpace(recording.ThumbnailSource) &&
-                     !recording.RequiresCredentials))
+        // The dispatcher can add or remove entries while a lookup is pending.
+        foreach (var recording in _recordings.ToArray())
         {
-            var metadata = await TryResolveMetadataAsync(recording.Request);
-            if (metadata is not null)
+            if (_windowLifetime.IsCancellationRequested) return;
+            if (recording.HasSchedule || recording.RequiresCredentials || !string.IsNullOrWhiteSpace(recording.ThumbnailSource) ||
+                !_recordings.Contains(recording))
             {
-                recording.UpdateMetadata(metadata);
-                SaveCatalog();
+                continue;
             }
+
+            await RefreshMetadataAsync(recording, recording.Request);
         }
     }
 
@@ -387,7 +482,8 @@ public partial class RecordingWindow : Window
 
     private void OpenSelectedFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        OpenFolder(_outputFolder);
+        OpenFolder(sender is Button { DataContext: RecordingSessionViewModel session }
+            ? session.OutputFolder : _outputFolder);
     }
 
     private void RemoveRecordingButton_Click(object sender, RoutedEventArgs e)
@@ -417,6 +513,8 @@ public partial class RecordingWindow : Window
             return;
         }
 
+        if (ExitPending || recording.IsActive) return;
+        _scheduler.Cancel(recording);
         recording.PropertyChanged -= Recording_PropertyChanged;
         _recordings.Remove(recording);
         recording.Dispose();
@@ -440,7 +538,7 @@ public partial class RecordingWindow : Window
 
         var dialog = new OpenFolderDialog
         {
-            Title = "모든 방송의 녹화 파일을 저장할 폴더 선택",
+            Title = "수동 녹화 저장 폴더 선택 (예약 폴더는 유지)",
             InitialDirectory = Directory.Exists(_outputFolder)
                 ? _outputFolder
                 : GetDefaultOutputFolder()
@@ -453,7 +551,7 @@ public partial class RecordingWindow : Window
         _outputFolder = dialog.FolderName;
         foreach (var recording in _recordings)
         {
-            recording.UpdateOutputFolder(_outputFolder);
+            if (!recording.HasSchedule && !recording.IsActive) recording.UpdateOutputFolder(_outputFolder);
         }
 
         SaveCatalog();
@@ -505,7 +603,9 @@ public partial class RecordingWindow : Window
 
     private void Recording_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(RecordingSessionViewModel.SchedulePaused)) RefreshChrome();
         if (e.PropertyName is nameof(RecordingSessionViewModel.State) or
+            nameof(RecordingSessionViewModel.Schedule) or
             nameof(RecordingSessionViewModel.DisplayName) or
             nameof(RecordingSessionViewModel.DetailTitle) or
             nameof(RecordingSessionViewModel.ThumbnailSource))
@@ -516,6 +616,8 @@ public partial class RecordingWindow : Window
         }
     }
 
+    internal Task CheckSchedulesAsync() => _scheduler.TickAsync();
+
     private void RefreshLiveState()
     {
         var now = DateTimeOffset.Now;
@@ -523,6 +625,7 @@ public partial class RecordingWindow : Window
         {
             recording.Tick(now);
         }
+        _ = CheckSchedulesAsync();
 
         if (++_diskRefreshTick >= 10)
         {
@@ -537,7 +640,8 @@ public partial class RecordingWindow : Window
         EmptyQueuePanel.Visibility = _recordings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshSelectedState();
 
-        var summary = RecordingSummary.Count(_recordings.Select(r => r.State));
+        var summary = RecordingSummary.Count(_recordings.Select(r =>
+            NeedsAttention(r) ? RecordingSessionState.Failed : r.State));
         SummaryChanged?.Invoke(summary, _lowSpace);
         var problems = summary.Problems > 0;
         ProblemsButton.Visibility = problems ? Visibility.Visible : Visibility.Collapsed;
@@ -550,11 +654,14 @@ public partial class RecordingWindow : Window
                 ? " · 도구 설치 필요" : "");
     }
 
+    private static bool NeedsAttention(RecordingSessionViewModel recording) =>
+        recording.State == RecordingSessionState.Failed || recording.SchedulePaused && recording.RequiresCredentials;
+
     private void ProblemsButton_Click(object sender, RoutedEventArgs e)
     {
         ShowHistory(false);
         RecordingSearchTextBox.Clear();
-        var failed = _recordings.Where(r => r.State == RecordingSessionState.Failed).ToList();
+        var failed = _recordings.Where(NeedsAttention).ToList();
         if (failed.Count == 0) return;
         var index = failed.FindIndex(r => r == RecordingListBox.SelectedItem);
         var next = failed[(index + 1) % failed.Count];
@@ -601,12 +708,102 @@ public partial class RecordingWindow : Window
         }
     }
 
+    internal void SetHighlightKey(ShortcutKey key)
+    {
+        _highlightKey = key;
+        HighlightButton.Content = $"★ 하이라이트 ({key.Name})";
+    }
+
+    private void RecordingWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox { IsEditable: true } ||
+            e.OriginalSource is TextBoxBase or PasswordBox or ComboBox { IsEditable: true } ||
+            !ShortcutKeyResolver.TryResolveVirtualKey(e, out var key) || key != _highlightKey.VirtualKey) return;
+        e.Handled = true;
+        if (!e.IsRepeat) MarkHighlight();
+    }
+
+    private void HighlightButton_Click(object sender, RoutedEventArgs e) => MarkHighlight();
+
+    internal string MarkHighlight()
+    {
+        if (ExitPending) return "녹화를 정리하고 있습니다.";
+        try
+        {
+            var samples = _recordingTasks.Keys.Select(r => r.SampleHighlight()).OfType<HighlightSample>();
+            var marker = _history.Highlights.Mark(samples, HighlightMemo.Text);
+            if (marker == null)
+                return HighlightFeedback.Text = "현재 데이터가 기록 중인 파일이 없습니다.";
+            HighlightMemo.Clear();
+            RefreshHistoryCount();
+            return HighlightFeedback.Text = $"{marker.MarkedAt:HH:mm:ss} · 녹화 {marker.Points.Count}개에 하이라이트를 표시했습니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return HighlightFeedback.Text = "하이라이트 저장 실패 · " + ex.Message;
+        }
+    }
+
+    private void HighlightHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var show = HighlightPanel.Visibility != Visibility.Visible;
+        HighlightPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        HistoryList.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        RefreshHistoryCount();
+    }
+
+    private void HighlightSearch_Changed(object sender, TextChangedEventArgs e) => _highlightView.Refresh();
+
+    private void RefreshHighlightSelection()
+    {
+        CopyHighlights.IsEnabled = HighlightList.HasItems;
+        NoHighlights.Visibility = HighlightList.HasItems ? Visibility.Collapsed : Visibility.Visible;
+        if (HighlightList.SelectedIndex < 0 && HighlightList.HasItems) HighlightList.SelectedIndex = 0;
+    }
+
+    private void HighlightList_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        var marker = HighlightList.SelectedItem as RecordingHighlight;
+        HighlightDetail.DataContext = marker;
+        HighlightDetail.Visibility = marker == null ? Visibility.Collapsed : Visibility.Visible;
+        EditedHighlightMemo.Text = marker?.Memo ?? "";
+    }
+
+    private void SaveHighlightMemo_Click(object sender, RoutedEventArgs e)
+    {
+        if (HighlightList.SelectedItem is not RecordingHighlight marker) return;
+        try
+        {
+            _history.Highlights.EditMemo(marker.Id, EditedHighlightMemo.Text);
+            HighlightList.SelectedItem = HighlightList.Items.Cast<RecordingHighlight>()
+                .FirstOrDefault(m => m.Id == marker.Id);
+            RefreshHighlightSelection();
+            HighlightFeedback.Text = "공통 메모를 저장했습니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            HighlightFeedback.Text = "메모 저장 실패 · " + ex.Message;
+        }
+    }
+
+    private void CopyHighlights_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            CopyHighlightText(_history.Highlights.Export(HighlightSearch.Text));
+            HighlightFeedback.Text = $"하이라이트 {HighlightList.Items.Count}개를 JSON으로 복사했습니다.";
+        }
+        catch (ExternalException ex) { HighlightFeedback.Text = "클립보드 복사 실패 · " + ex.Message; }
+    }
+
     private void RefreshHistoryCount()
     {
         var count = _history.Items.Count(item => item.NeedsAttention);
         HistoryButton.Content = count == 0 ? "녹화 파일 이력" : $"녹화 파일 이력 · 확인 필요 {count}";
         HistoryButton.Foreground = count == 0 ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Orange;
-        EmptyHistory.Visibility = _history.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var show = HighlightPanel.Visibility == Visibility.Visible;
+        HighlightHistoryButton.Content = show ? "파일 이력 보기" : $"하이라이트 보기 · {_history.Highlights.Items.Count}";
+        EmptyHistory.Visibility = !show && _history.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void HistoryButton_Click(object sender, RoutedEventArgs e) =>
@@ -637,7 +834,7 @@ public partial class RecordingWindow : Window
         if (sender is not Button { DataContext: RecordingHistoryEntry item } button) return;
         button.IsEnabled = false;
         button.Content = "검사 중…";
-        try { await _history.RecheckAsync(item, _toolService.FindFfprobeExecutable, _historyLifetime.Token); }
+        try { await _history.RecheckAsync(item, _toolService.FindFfprobeExecutable, _windowLifetime.Token); }
         finally
         {
             button.Content = "파일 재검사";
@@ -669,9 +866,18 @@ public partial class RecordingWindow : Window
 
     private void SaveCatalog()
     {
-        _catalogStorage.Save(new RecordingCatalogState(
-            _outputFolder,
-            _recordings.Select(recording => recording.ToCatalogItem()).ToArray()));
+        try
+        {
+            _catalogStorage.Save(new RecordingCatalogState(
+                _outputFolder,
+                _recordings.Select(recording => recording.ToCatalogItem()).ToArray()));
+            CatalogWarning.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            CatalogWarning.Text = "녹화 목록과 예약 변경 사항 저장 실패 · " + ex.Message;
+            CatalogWarning.Visibility = Visibility.Visible;
+        }
     }
 
     private void OpenFolder(string folder)
@@ -704,7 +910,11 @@ public partial class RecordingWindow : Window
                 == MessageBoxResult.Yes),
             () =>
             {
-                foreach (var recording in jobs) recording.RequestStop();
+                foreach (var recording in jobs)
+                {
+                    _scheduler.Pause(recording);
+                    recording.RequestStop();
+                }
                 return completion;
             },
             message => MessageBox.Show(owner, message, "녹화 정리", MessageBoxButton.OK, MessageBoxImage.Warning));
@@ -721,6 +931,14 @@ public partial class RecordingWindow : Window
     private void RecordingWindow_Closing(object? sender, CancelEventArgs e)
     {
         if (e.Cancel) return;
+        // Keep the dispatcher timer alive while the owner is open. The main window
+        // restores a minimized recording window when its recording button is clicked.
+        if (Owner != null && !ExitPending && !HasActiveRecordings && _scheduler.HasPending)
+        {
+            e.Cancel = true;
+            WindowState = WindowState.Minimized;
+            return;
+        }
         var action = SessionPolicy.Closing(_allowClose, ExitPending, HasActiveRecordings);
         e.Cancel = action != CloseAction.Allow;
         if (action == CloseAction.Confirm) _ = StopAllThenCloseAsync();
@@ -730,6 +948,12 @@ public partial class RecordingWindow : Window
     {
         if (!await PrepareExitAsync(this)) return;
         await System.Windows.Threading.Dispatcher.Yield();
+        if (Owner != null && _scheduler.HasPending)
+        {
+            ReleaseExit();
+            WindowState = WindowState.Minimized;
+            return;
+        }
         _allowClose = true;
         Close();
     }
@@ -737,8 +961,9 @@ public partial class RecordingWindow : Window
     private void RecordingWindow_Closed(object? sender, EventArgs e)
     {
         _allowClose = true;
-        _historyLifetime.Cancel();
-        _historyLifetime.Dispose();
+        _scheduler.Dispose();
+        _windowLifetime.Cancel();
+        _windowLifetime.Dispose();
         _uiTimer.Stop();
         SaveCatalog();
         foreach (var recording in _recordings)

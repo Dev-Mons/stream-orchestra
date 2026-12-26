@@ -77,6 +77,8 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     internal QualityRequest Quality { get; } = new();
     private ulong _navigationId;
     private CoreWebView2ContextMenuItem? _copyAddressContextMenuItem;
+    private CoreWebView2ContextMenuItem? _openHere;
+    private CoreWebView2ContextMenuItem? _moveStream;
     private string? _contextMenuAddress;
     private Point? _slotDragStartPoint;
     private Point? _swapDragStartPoint;
@@ -151,6 +153,8 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     public event Action? SwapDragCompleted;
 
     public event Action<StreamSlotView, int>? SlotSwapRequested;
+    internal event Action<StreamSlotView>? OpenHereRequested;
+    internal event Action<StreamSlotView>? MoveRequested;
 
     /// <summary>슬롯 드래그를 앱 창 밖(다른 모니터·바탕화면 등)에서 놓음(외부 브라우저로 열기 요청).</summary>
     public event Action<StreamSlotView>? DroppedOutsideApp;
@@ -175,6 +179,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     public string ProfileGroupId => Configuration.ProfileGroup.Id;
 
     internal bool HasNavigated { get; private set; }
+    internal bool EditingText { get; private set; }
     public string CurrentUrl { get; private set; } = "about:blank";
 
     public string CurrentStreamName { get; private set; } = "Empty";
@@ -187,6 +192,8 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     internal event Action<StreamSlotView>? RetryRequested;
     internal event Action<StreamSlotView>? LocationReplaced;
+    internal event Action? ChatSourceChanged;
+    internal event Action<CoreWebView2NewWindowRequestedEventArgs>? ChatPopupRequested;
 
     internal void ShowRestoreFailure(string? name)
     {
@@ -643,7 +650,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             }
 
             InitializationOverlay.Visibility = Visibility.Visible;
-            InitializationTextBlock.Text = $"Initializing Group {Configuration.ProfileGroup.Id}...";
+            InitializationTextBlock.Text = $"그룹 {Configuration.ProfileGroup.Id}의 브라우저를 준비하는 중입니다…";
 
             var environment = await _profileService.GetEnvironmentAsync(Configuration.ProfileGroup);
             if (!ReferenceEquals(_environment, environment))
@@ -679,7 +686,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         token.ThrowIfCancellationRequested();
         if (Browser.CoreWebView2 is null)
         {
-            throw new InvalidOperationException("WebView2 is not initialized.");
+            throw new InvalidOperationException("WebView2가 아직 준비되지 않았습니다.");
         }
 
         ulong? expectedNavigationId = null;
@@ -709,7 +716,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
             var result = await navigationCompleted.Task.WaitAsync(timeout, token);
             if (!result.IsSuccess)
             {
-                throw new InvalidOperationException($"WebView2 navigation failed: {result.WebErrorStatus}.");
+                throw new InvalidOperationException($"WebView2에서 페이지를 열지 못했습니다. 오류 코드 · {result.WebErrorStatus}");
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
@@ -745,6 +752,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         coreWebView.WebMessageReceived -= CoreWebView2_WebMessageReceived;
         coreWebView.NewWindowRequested -= CoreWebView2_NewWindowRequested;
         coreWebView.ContextMenuRequested -= CoreWebView2_ContextMenuRequested;
+        _openHere = _moveStream = _copyAddressContextMenuItem = null;
         coreWebView.ProcessFailed -= CoreWebView2_ProcessFailed;
     }
 
@@ -761,6 +769,14 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         _contextMenuAddress = CurrentUrl;
         _copyAddressContextMenuItem.IsEnabled = IsCopyableAddress(_contextMenuAddress);
         e.MenuItems.Insert(0, _copyAddressContextMenuItem);
+        if (e.ContextMenuTarget.IsEditable) return;
+        _openHere ??= BrowserMenu.Command(coreWebView, "이 칸에 주소 열기…", Dispatcher,
+            () => OpenHereRequested?.Invoke(this));
+        _moveStream ??= BrowserMenu.Command(coreWebView, "방송 이동 및 교체…", Dispatcher,
+            () => MoveRequested?.Invoke(this));
+        _moveStream.IsEnabled = CurrentUrl != "about:blank";
+        e.MenuItems.Insert(1, _openHere);
+        e.MenuItems.Insert(2, _moveStream);
     }
 
     private CoreWebView2ContextMenuItem CreateCopyAddressContextMenuItem(CoreWebView2Environment environment)
@@ -804,14 +820,14 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     {
         var action = WebViewRecoveryPolicy.GetAction(e.ProcessFailedKind);
         var details =
-            $"WebView2 process failure: Slot {SlotId}, Group {ProfileGroupId}, " +
-            $"Kind={e.ProcessFailedKind}, Reason={e.Reason}, ExitCode={e.ExitCode}, Url={CurrentUrl}";
+            $"{SlotId}번 화면(그룹 {ProfileGroupId})의 WebView2 프로세스에 오류가 발생했습니다. " +
+            $"유형 {e.ProcessFailedKind} · 원인 {e.Reason} · 종료 코드 {e.ExitCode} · {CurrentUrl}";
         ReportRecoveryStatus(details);
 
         if (action == WebViewRecoveryAction.Recreate)
         {
             InitializationOverlay.Visibility = Visibility.Visible;
-            InitializationTextBlock.Text = "WebView2 browser process stopped. Recreating...";
+            InitializationTextBlock.Text = "WebView2가 종료되어 브라우저를 다시 여는 중입니다…";
             return;
         }
 
@@ -826,8 +842,8 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         CoreWebView2BrowserProcessExitedEventArgs e)
     {
         var details =
-            $"WebView2 browser process exited: Slot {SlotId}, Group {ProfileGroupId}, " +
-            $"ProcessId={e.BrowserProcessId}, ExitKind={e.BrowserProcessExitKind}, Url={CurrentUrl}";
+            $"{SlotId}번 화면(그룹 {ProfileGroupId})의 WebView2 브라우저가 종료되었습니다. " +
+            $"프로세스 번호 {e.BrowserProcessId} · 종료 유형 {e.BrowserProcessExitKind} · {CurrentUrl}";
         ReportRecoveryStatus(details);
 
         if (e.BrowserProcessExitKind != CoreWebView2BrowserProcessExitKind.Failed ||
@@ -862,13 +878,13 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
                 await WaitForPlaybackReadyAsync();
             }
 
-            ReportRecoveryStatus($"WebView2 recovery completed: Slot {SlotId}, Action={action}, Url={CurrentUrl}");
+            ReportRecoveryStatus($"{SlotId}번 화면의 WebView2를 복구했습니다. ({CurrentUrl})");
         }
         catch (Exception ex)
         {
             InitializationOverlay.Visibility = Visibility.Visible;
-            InitializationTextBlock.Text = $"WebView2 recovery failed: {ex.Message}";
-            ReportRecoveryStatus($"{details}; RecoveryError={ex}");
+            InitializationTextBlock.Text = $"WebView2를 복구하지 못했습니다. {ex.Message}";
+            ReportRecoveryStatus($"{details} · 복구 실패 · {ex}");
         }
         finally
         {
@@ -878,6 +894,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private async Task RecreateBrowserAsync()
     {
+        EditingText = false;
         await _navigationGate.WaitAsync();
         try
         {
@@ -959,7 +976,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
                 if (snapshot.ErrorCode is not null)
                 {
                     throw new InvalidOperationException(
-                        $"SOOP video reported media error {snapshot.ErrorCode} (networkState={snapshot.NetworkState}).");
+                        $"SOOP 영상 재생 오류 {snapshot.ErrorCode} (네트워크 상태 {snapshot.NetworkState})");
                 }
 
                 if (snapshot.Found &&
@@ -984,11 +1001,11 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         }
 
         var state = lastSnapshot is null
-            ? "no video state returned"
-            : $"found={lastSnapshot.Found}, paused={lastSnapshot.Paused}, readyState={lastSnapshot.ReadyState}, " +
-              $"networkState={lastSnapshot.NetworkState}, size={lastSnapshot.VideoWidth}x{lastSnapshot.VideoHeight}, " +
-              $"currentTime={lastSnapshot.CurrentTime:F2}";
-        throw new TimeoutException($"SOOP playback did not become healthy within {timeout.TotalSeconds:F0}s ({state}).");
+            ? "영상 상태 확인 불가"
+            : $"영상 감지 {lastSnapshot.Found}, 일시 정지 {lastSnapshot.Paused}, 준비 상태 {lastSnapshot.ReadyState}, " +
+              $"네트워크 상태 {lastSnapshot.NetworkState}, 크기 {lastSnapshot.VideoWidth}×{lastSnapshot.VideoHeight}, " +
+              $"재생 위치 {lastSnapshot.CurrentTime:F2}초";
+        throw new TimeoutException($"{timeout.TotalSeconds:F0}초 안에 SOOP 방송의 정상 재생을 확인하지 못했습니다. ({state})");
     }
 
     private static string CreatePlaybackHealthScript()
@@ -1100,9 +1117,11 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private void CoreWebView2_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
+        EditingText = false;
         HoldOutput();
         HasNavigated = false;
         _navigationId = e.NavigationId;
+        ChatSourceChanged?.Invoke();
         Quality.Reset();
     }
 
@@ -1110,10 +1129,11 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     {
         if (e.NavigationId != _navigationId) return;
         HasNavigated = e.IsSuccess;
+        ChatSourceChanged?.Invoke();
         if (!e.IsSuccess)
         {
             InitializationOverlay.Visibility = Visibility.Visible;
-            InitializationTextBlock.Text = $"Navigation failed: {e.WebErrorStatus}";
+            InitializationTextBlock.Text = $"페이지를 열지 못했습니다. 오류 코드 · {e.WebErrorStatus}";
             return;
         }
 
@@ -1127,6 +1147,14 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private async void CoreWebView2_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
+        // A late popup after a tab was closed must never replace the playing document.
+        if (SoopChat.IsChatPopup(e.Uri))
+        {
+            e.Handled = true;
+            ChatPopupRequested?.Invoke(e);
+            return;
+        }
+
         if (WebViewPopupPolicy.ShouldPreservePopupContext(e.Uri))
         {
             await WebViewPopupWindow.OpenRequestedAsync(
@@ -1161,6 +1189,12 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
         if (message is null)
         {
+            return;
+        }
+
+        if (message.Type == "editing-text")
+        {
+            EditingText = message.Editing;
             return;
         }
 
@@ -2025,18 +2059,10 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
   };
 
   // 채팅 입력 등 편집 가능한 요소에 포커스가 있을 때는, 임의 키 단축키가 타이핑을 가로채지 않도록 보고하지 않는다.
-  const isEditableTarget = () => {
-    const element = document.activeElement;
-    if (!element) {
-      return false;
-    }
-
-    const tag = element.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || element.isContentEditable === true;
-  };
+""" + BrowserInput.FocusScript + """
 
   document.addEventListener("keydown", event => {
-    if (isEditableTarget() && event.key !== "Escape") {
+    if (isEditableTarget()) {
       return;
     }
 
@@ -2871,6 +2897,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
 
     private sealed class PlaybackDropMessage
     {
+        public bool Editing { get; init; }
         public string Type { get; init; } = "";
 
         public string Url { get; init; } = "";

@@ -186,6 +186,57 @@ public sealed class PresetStorageServiceTests : IDisposable
     }
 
     [Fact]
+    public void HighlightDefaultStaysFixedWhenLegacyBindingIsFreed()
+    {
+        var service = new PresetStorageService(_dataFolder);
+        File.WriteAllText(service.AppStateFilePath, """
+            {"shortcuts":{"removeKey":{"virtualKey":72,"name":"H"}}}
+            """);
+        var loaded = service.LoadAppState()!.Shortcuts;
+        Assert.Equal("B", loaded.HighlightKey.Name);
+        var changed = loaded.With(ShortcutAction.Remove, ShortcutKey.Create('Q', "Q"));
+        Assert.Equal("B", changed.HighlightKey.Name);
+        Assert.True(changed.IsValidPermutation());
+    }
+
+    [Fact]
+    public void HighlightDefaultIsFrozenAfterLegacyFocusMigrationAndNullKey()
+    {
+        var service = new PresetStorageService(_dataFolder);
+        File.WriteAllText(service.AppStateFilePath, """{"shortcuts":{"highlightKey":null}}""");
+        File.WriteAllText(Path.Combine(_dataFolder, "focus-key.json"), """{"virtualKey":72,"name":"H"}""");
+        var loaded = service.LoadAppState()!.Shortcuts;
+        Assert.Equal("H", loaded.FocusKey.Name);
+        Assert.Equal("B", loaded.HighlightKey.Name);
+        var changed = loaded.With(ShortcutAction.FocusView, ShortcutKey.Create('F', "F"));
+        Assert.Equal("B", changed.HighlightKey.Name);
+        Assert.True(changed.IsValidPermutation());
+    }
+
+    [Theory]
+    [InlineData(null, "Key 81")]
+    [InlineData("", "Key 81")]
+    [InlineData("  ", "Key 81")]
+    [InlineData("  Q  ", "Q")]
+    public void HighlightNameIsNormalizedOnLoadAndSave(string? name, string expected)
+    {
+        var service = new PresetStorageService(_dataFolder);
+        File.WriteAllText(service.AppStateFilePath, System.Text.Json.JsonSerializer.Serialize(
+            new { shortcuts = new { highlightKey = new { virtualKey = 81, name } } }));
+        var state = service.LoadAppState()!;
+        Assert.Equal(expected, state.Shortcuts.HighlightKey.Name);
+        Assert.Equal(ShortcutAction.Highlight, state.Shortcuts.GetAction('Q'));
+        Assert.True(state.Shortcuts.IsValidPermutation());
+        service.SaveAppState(new AppState
+        {
+            Shortcuts = new ShortcutSettings { HighlightKey = ShortcutKey.Create('Q', name!) }
+        });
+        using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(service.AppStateFilePath));
+        Assert.Equal(expected, saved.RootElement.GetProperty("shortcuts").GetProperty("highlightKey")
+            .GetProperty("name").GetString());
+    }
+
+    [Fact]
     public void SaveAppState_AndLoadAppState_RoundTripsRemappedArbitraryShortcutKeys()
     {
         var service = new PresetStorageService(_dataFolder);

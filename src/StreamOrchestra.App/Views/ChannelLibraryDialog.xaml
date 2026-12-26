@@ -1,0 +1,98 @@
+<Window x:Class="StreamOrchestra.App.Views.ChannelLibraryDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="내 채널과 합방 묶음" Width="806" Height="630" MinWidth="740" MinHeight="500"
+        WindowStartupLocation="CenterOwner" Background="#151C26" Foreground="#EDF3FB" FontSize="14">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="7,6"/>
+            <Setter Property="Background" Value="#0D131C"/>
+            <Setter Property="Foreground" Value="#EDF3FB"/>
+            <Setter Property="BorderBrush" Value="#475B73"/>
+            <Setter Property="CaretBrush" Value="White"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="6,5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="170"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,8,0">
+                <TextBlock Text="표시 이름" Margin="0,0,0,5"/>
+                <TextBox x:Name="LabelInput" AutomationProperties.Name="표시 이름"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1">
+                <TextBlock Text="SOOP 채널 ID 또는 웹 주소" Margin="0,0,0,5"/>
+                <TextBox x:Name="Address" AutomationProperties.Name="채널 주소" KeyDown="Address_KeyDown"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <Button x:Name="SaveEntry" Content="채널 고정" Click="Save_Click"/>
+                <Button x:Name="ResetEntry" Content="수정 취소" Click="Reset_Click" Visibility="Collapsed"/>
+            </StackPanel>
+        </Grid>
+        <DockPanel Grid.Row="1" Margin="0,22,0,10">
+            <ComboBox x:Name="CurrentGroup" Width="198" AutomationProperties.Name="표시할 목록" SelectionChanged="Group_Changed"/>
+            <Button x:Name="DeleteGroup" Content="묶음 삭제" Click="DeleteGroup_Click"/>
+            <Button x:Name="CreateGroup" DockPanel.Dock="Right" Content="묶음 만들기" Click="CreateGroup_Click"/>
+            <TextBox x:Name="GroupName" Margin="20,0,0,0" AutomationProperties.Name="새 묶음 이름" ToolTip="새 묶음 이름"/>
+        </DockPanel>
+        <DockPanel Grid.Row="2" Margin="8,0,10,7" TextBlock.Foreground="#B0C2D8">
+            <TextBlock DockPanel.Dock="Right" Text="시작 알림" Width="74"/>
+            <TextBlock DockPanel.Dock="Right" Text="상태 · 마지막 확인" Width="285"/>
+            <TextBlock Text="채널 · Ctrl 또는 Shift로 여러 개 선택"/>
+        </DockPanel>
+        <ListBox Grid.Row="3" x:Name="Rows" SelectionMode="Extended" Background="#0E151E" Foreground="#EDF3FB"
+                 BorderBrush="#364657" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 SelectionChanged="Rows_Changed" AutomationProperties.Name="채널 목록">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="6,6,0,6">
+                        <CheckBox DockPanel.Dock="Right" Width="60" VerticalAlignment="Center"
+                                  IsEnabled="{Binding Supported}" IsChecked="{Binding Alert, Mode=OneWay}"
+                                  AutomationProperties.Name="{Binding AlertName}" Click="Alert_Click"/>
+                        <TextBlock DockPanel.Dock="Right" Width="285" Text="{Binding State}" VerticalAlignment="Center" FontSize="13"/>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="{Binding Entry.Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Entry.Url}" ToolTip="{Binding Entry.Url}" TextTrimming="CharacterEllipsis"
+                                       FontSize="12" Foreground="#B0C2D8"/>
+                        </StackPanel>
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <DockPanel Grid.Row="4" Margin="0,10,0,0">
+            <Button x:Name="Up" Content="위로" Click="Move_Click" Margin="0"/>
+            <Button x:Name="Down" Content="아래로" Click="Move_Click"/>
+            <Button x:Name="Edit" Content="수정" Click="Edit_Click"/>
+            <Button x:Name="Remove" Content="고정 삭제" Click="Remove_Click"/>
+            <Button x:Name="AddTo" DockPanel.Dock="Right" Content="선택 담기" Click="AddTo_Click"/>
+            <ComboBox x:Name="Destination" Margin="18,0,0,0" AutomationProperties.Name="담을 목록"/>
+        </DockPanel>
+        <TextBlock x:Name="Message" Grid.Row="5" Margin="0,12" TextWrapping="Wrap" Foreground="#FFD28B"/>
+        <DockPanel Grid.Row="6">
+            <Button DockPanel.Dock="Right" Content="닫기" IsCancel="True"/>
+            <Button DockPanel.Dock="Right" x:Name="OpenLive" Content="방송 중만 열기" Click="OpenLive_Click"/>
+            <Button DockPanel.Dock="Right" x:Name="OpenSelected" Content="선택 열기" Click="OpenSelected_Click"/>
+            <TextBlock x:Name="Summary" TextWrapping="Wrap" Foreground="#A5D7FF" VerticalAlignment="Center"/>
+        </DockPanel>
+    </Grid>
+</Window>

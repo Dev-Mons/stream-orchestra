@@ -1,0 +1,53 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using StreamOrchestra.App.Models;
+
+namespace StreamOrchestra.App.Services;
+
+internal static class RecordingFailurePolicy
+{
+    public static RecordingFailure Classify(Exception error) => error switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
+            => RecordingFailure.Authentication,
+        HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests
+            or HttpStatusCode.InternalServerError or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable
+            or HttpStatusCode.GatewayTimeout } => RecordingFailure.Transient,
+        HttpRequestException { StatusCode: null, HttpRequestError: HttpRequestError.ConnectionError
+            or HttpRequestError.NameResolutionError or HttpRequestError.ResponseEnded or HttpRequestError.Unknown }
+            => RecordingFailure.Transient,
+        TimeoutException or OperationCanceledException => RecordingFailure.Transient,
+        UnauthorizedAccessException => RecordingFailure.Permission,
+        IOException io when (io.HResult & 0xffff) is 39 or 112 => RecordingFailure.DiskFull,
+        _ => RecordingFailure.Unknown
+    };
+
+    // Retain only a category, never downloader diagnostics or supplied credentials in history.
+    public static RecordingFailure FromDiagnostic(string line)
+    {
+        bool Has(params ReadOnlySpan<string> terms)
+        {
+            foreach (var term in terms)
+                if (line.Contains(term, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        if (Has("no space left", "disk full", "disk is full", "not enough space on the disk",
+                "errno 28", "winerror 112", "공간이 부족")) return RecordingFailure.DiskFull;
+        if (Has("permission denied", "access is denied", "winerror 5", "액세스가 거부"))
+            return RecordingFailure.Permission;
+        if (Has("401 unauthorized", "403 forbidden", "http error 401", "http error 403",
+                "login", "log in", "sign in", "password", "subscriber", "members-only",
+                "authentication", "private broadcast", "로그인", "비밀번호", "구독자", "인증"))
+            return RecordingFailure.Authentication;
+        if (Has("is not live", "not currently live", "stream has ended", "broadcast has ended",
+                "livestream ended", "offline", "방송이 종료")) return RecordingFailure.Ended;
+        if (Has("timed out", "timeout", "connection reset", "connection refused", "connection aborted",
+                "remote end closed", "network is unreachable", "temporary failure", "incomplete read",
+                "winerror 10053", "winerror 10054", "winerror 10060", "winerror 10061", "getaddrinfo failed",
+                "http error 408", "http error 429", "http error 500", "http error 502",
+                "http error 503", "http error 504")) return RecordingFailure.Transient;
+        return RecordingFailure.Unknown;
+    }
+}

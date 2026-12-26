@@ -58,9 +58,15 @@
                 BorderThickness="0,0,0,1"
                 Padding="8"
                 Cursor="Hand"
-                ToolTip="현재 탐색 URL을 슬롯으로 드래그"
+                ToolTip="클릭하여 열 위치 선택 · 우클릭으로 내 채널 관리 · 화면으로 드래그"
                 PreviewMouseLeftButtonDown="ExplorerDragSource_PreviewMouseLeftButtonDown"
+                MouseLeftButtonUp="ExplorerDragSource_MouseLeftButtonUp"
                 MouseMove="ExplorerDragSource_MouseMove">
+            <Border.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="내 채널과 합방 묶음…" Click="Channels_Click"/>
+                </ContextMenu>
+            </Border.ContextMenu>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -70,6 +76,7 @@
                            Text="SOOP 탐색"
                            Foreground="#F3F6FA"
                            FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="화면에 열기…" Foreground="#A5D7FF"/>
             </Grid>
         </Border>
 
@@ -114,6 +121,7 @@
                          Height="32"
                          VerticalContentAlignment="Center"
                          Text="https://www.sooplive.co.kr"
+                         DataObject.Pasting="ExplorerUrlTextBox_Pasting"
                          KeyDown="ExplorerUrlTextBox_KeyDown" />
             </Grid>
         </Border>
@@ -128,7 +136,7 @@
                             VerticalAlignment="Center"
                             Margin="12">
                     <TextBlock x:Name="InitializationTextBlock"
-                               Text="Initializing explorer..."
+                               Text="탐색 패널을 준비하는 중입니다…"
                                Foreground="#B9C2CC"
                                HorizontalAlignment="Center"
                                TextAlignment="Center" />

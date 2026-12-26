@@ -142,7 +142,7 @@ public sealed class RestoreExperimentTests
                     if (ready.Add(browser) && ready.Count == n) allReady.TrySetResult();
                 };
             }
-            window.Show();
+            TestWindowHost.ShowHidden(window);
             await run.RestoreAsync(slots.Keys.Select(i => new WorkspaceSlot { SlotId = i }), async (s, token) =>
             {
                 var slot = slots[s.SlotId];

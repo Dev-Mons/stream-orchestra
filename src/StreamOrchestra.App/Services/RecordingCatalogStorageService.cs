@@ -70,7 +70,11 @@ public sealed class RecordingCatalogStorageService
                 string.IsNullOrWhiteSpace(item.ThumbnailPath) ? null : item.ThumbnailPath.Trim(),
                 item.RequiresCredentials,
                 string.IsNullOrWhiteSpace(item.Username) ? null : item.Username.Trim(),
-                item.AddedAt == default ? DateTimeOffset.Now : item.AddedAt));
+                item.AddedAt == default ? DateTimeOffset.Now : item.AddedAt)
+            {
+                Schedule = item.Schedule is { IsValid: true } && SoopChannel.Id(url) != null
+                    ? item.Schedule : null
+            });
         }
 
         return new RecordingCatalogState(outputFolder, items);

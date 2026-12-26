@@ -106,7 +106,7 @@ public partial class MainWindow
         _saves.Suspend();
         var pending = _restore;
         pending.Dispose();
-        var run = _restore = new WorkspaceRestoreRun(1, _restoreGroups);
+        var run = _restore = new WorkspaceRestoreRun(WorkspaceRestoreRun.MaxConcurrentRestores, _restoreGroups);
         await ApplySelectedLayoutAsync(snapshot.Layout, clearHiddenSlots: true);
         if (_closed) return;
         if (snapshot.Selection is null)
