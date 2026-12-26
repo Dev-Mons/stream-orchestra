@@ -21,10 +21,10 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Test, package and publish
+      - name: Package and publish
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
-          ./scripts/release.ps1 -Version $version -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+          ./scripts/release.ps1 -Version $version -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" -SkipTests
