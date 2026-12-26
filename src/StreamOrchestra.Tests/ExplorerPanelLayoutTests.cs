@@ -93,6 +93,28 @@ public sealed class ExplorerPanelLayoutTests
         Assert.Contains("RecoverFromInteractionFailureAsync", text);
     }
 
+    [Fact]
+    public void CodeBehind_DoesNotOverrideWebViewDefaultBackgroundColor()
+    {
+        // WPF WebView2는 초기화 전 DefaultBackgroundColor를 설정하면 프로세스 전역 환경 변수
+        // WEBVIEW2_DEFAULT_BACKGROUND_COLOR를 덮어써 탐색 패널 등 다른 WebView2까지 어두운
+        // 캔버스로 오염시킨다. 일반 웹페이지 가독성을 위해 어떤 뷰에서도 덮어쓰지 않아야 한다.
+        var viewsDir = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..",
+            "..",
+            "..",
+            "..",
+            "StreamOrchestra.App",
+            "Views"));
+
+        foreach (var file in new[] { "ExplorerPanel.xaml.cs", "StreamSlotView.xaml.cs", "ChatSession.cs", "WebViewPopupWindow.xaml.cs" })
+        {
+            var text = File.ReadAllText(Path.Combine(viewsDir, file));
+            Assert.DoesNotContain("DefaultBackgroundColor", text);
+        }
+    }
+
     private static string LoadExplorerPanelCodeBehind()
     {
         var path = Path.GetFullPath(Path.Combine(

@@ -11,7 +11,6 @@ public partial class WebViewPopupWindow : Window
     public WebViewPopupWindow()
     {
         InitializeComponent();
-        Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 15, 15, 17);
         Closed += (_, _) => Browser.Dispose();
     }
 

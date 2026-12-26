@@ -91,7 +91,6 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
         _profileService = profileService;
         _navigationService = navigationService;
         InitializeComponent();
-        Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 9, 9, 11);
         _volumeOverlayTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(1)
@@ -965,8 +964,7 @@ public partial class StreamSlotView : UserControl, IStreamSyncTarget
     {
         var browser = new Microsoft.Web.WebView2.Wpf.WebView2
         {
-            AllowExternalDrop = true,
-            DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 9, 9, 11)
+            AllowExternalDrop = true
         };
         browser.PreviewMouseLeftButtonDown += SlotBorder_PreviewMouseLeftButtonDown;
         browser.MouseMove += SlotBorder_MouseMove;

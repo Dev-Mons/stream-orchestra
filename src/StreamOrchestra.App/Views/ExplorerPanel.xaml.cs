@@ -27,7 +27,6 @@ public partial class ExplorerPanel : UserControl
         _navigationService = navigationService;
 
         InitializeComponent();
-        Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 9, 9, 11);
 
         CurrentUrl = "https://www.sooplive.co.kr";
         ExplorerUrlTextBox.Text = CurrentUrl;
@@ -233,10 +232,7 @@ public partial class ExplorerPanel : UserControl
         BrowserHost.Children.Remove(oldBrowser);
         oldBrowser.Dispose();
 
-        Browser = new Microsoft.Web.WebView2.Wpf.WebView2
-        {
-            DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 9, 9, 11)
-        };
+        Browser = new Microsoft.Web.WebView2.Wpf.WebView2();
         BrowserHost.Children.Insert(Math.Max(0, oldIndex), Browser);
         _isInitialized = false;
         _linkDragScriptId = null;
