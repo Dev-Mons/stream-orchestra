@@ -112,7 +112,7 @@
                            Margin="0,0,0,14" />
 
                 <CheckBox x:Name="SubscriberRecordingCheckBox"
-                          Content="구독자 전용 방송"
+                          Content="SOOP 계정으로 녹화 (성인 인증 · 구독자 전용 방송)"
                           Style="{StaticResource CheckBox.Default}"
                           Checked="SubscriberRecordingCheckBox_Changed"
                           Unchecked="SubscriberRecordingCheckBox_Changed" />
@@ -136,7 +136,8 @@
                                 <PasswordBox x:Name="PasswordBox" Style="{StaticResource PasswordBox.Default}" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="비밀번호는 저장되지 않으며 녹화 시작 직후 지워집니다."
+                        <TextBlock Text="시청 화면과 별도로 로그인합니다. 비밀번호는 저장하지 않습니다."
+                                   TextWrapping="Wrap"
                                    Margin="0,8,0,0"
                                    Style="{StaticResource Dialog.HelperText}" />
                     </StackPanel>

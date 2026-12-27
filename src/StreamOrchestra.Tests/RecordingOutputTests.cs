@@ -45,6 +45,14 @@ public sealed class RecordingOutputTests : IDisposable
                             "{\"streams\":[{\"codec_type\":\"video\"}],\"format\":{\"duration\":\"2.5\"}}");
                         return 0;
                     }
+                    if (mode == "restricted" && Array.IndexOf(args, "--username") < 0) {
+                        Console.Error.WriteLine("ERROR: [soop:live] sample: This livestream is for subscribers only. Use --username and --password, --netrc-cmd, or --netrc (afreecatv) to provide account credentials");
+                        return 1;
+                    }
+                    if (mode == "forbidden") {
+                        Console.Error.WriteLine("ERROR: HTTP Error 403: Forbidden");
+                        return 1;
+                    }
                     var template = args[Array.IndexOf(args, "--output") + 1];
                     var path = template.Split(' ')[0] + " " + mode + ".mp4";
                     Console.WriteLine(mode == "normal" ? "SO_PATH:" + path : "[download] Destination: " + path);
@@ -143,6 +151,39 @@ public sealed class RecordingOutputTests : IDisposable
         Assert.EndsWith(" move.mkv", result.OutputPath);
         Assert.Equal(RecordingOutputStatus.Verified, result.OutputStatus);
         Assert.Equal(100, result.Bytes);
+    }
+
+    [Fact]
+    public async Task RestrictedLiveOffersLoginOnSameEntryAndCanRetry()
+    {
+        using var session = new RecordingSessionViewModel("job", Request("restricted"))
+            { History = new RecordingHistoryService(folder), ProbeResolver = () => Tool };
+        var failed = await session.StartAsync(Tool, Tool, folder);
+        Assert.Equal(RecordingFailure.Authentication, failed.Failure);
+        Assert.Equal("인증 필요", session.StateLabel);
+        Assert.True(session.RequiresCredentials);
+        Assert.Equal("인증 후 녹화", session.PrimaryActionLabel);
+        Assert.Contains("성인 인증", session.Activities[0].Message);
+        var entry = Assert.Single(new RecordingHistoryService(folder).Items);
+        Assert.Equal(RecordingHistoryStatus.Failed, entry.Status);
+        Assert.Equal(session.Activities[0].Message, entry.Message);
+        using var restored = RecordingSessionViewModel.FromCatalogItem(session.ToCatalogItem(), folder);
+        Assert.True(restored.RequiresCredentials);
+        Assert.Equal("인증 후 녹화", restored.PrimaryActionLabel);
+
+        var retry = await session.StartAsync(Tool, Tool, folder, "viewer", "temporary");
+        Assert.Equal(RecordingCompletion.Completed, retry.Completion);
+        Assert.Equal("완료", session.StateLabel);
+        Assert.Null(session.Request.Password);
+    }
+
+    [Fact]
+    public async Task GenericForbiddenDoesNotMakeManualRecordingRequireAnAccount()
+    {
+        using var session = new RecordingSessionViewModel("job", Request("forbidden"));
+        await session.StartAsync(Tool, Tool, folder);
+        Assert.False(session.RequiresCredentials);
+        Assert.Equal("녹화 시작", session.PrimaryActionLabel);
     }
 
     [Fact]

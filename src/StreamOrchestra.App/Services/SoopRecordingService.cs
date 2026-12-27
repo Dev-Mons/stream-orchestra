@@ -207,6 +207,7 @@ public sealed class SoopRecordingService : IDisposable
                 ReportLine(output, line);
         };
         var failure = RecordingFailure.Unknown;
+        var accountRequested = false;
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) stderr.TrySetResult();
@@ -214,6 +215,7 @@ public sealed class SoopRecordingService : IDisposable
             {
                 var category = RecordingFailurePolicy.FromDiagnostic(e.Data);
                 if (category > failure) failure = category;
+                accountRequested |= RecordingFailurePolicy.RequestsAccount(e.Data);
                 ReportLine(output, e.Data);
             }
         };
@@ -270,8 +272,23 @@ public sealed class SoopRecordingService : IDisposable
             }
             FinalizingOutput?.Invoke();
             var result = await VerifyAsync(process.ExitCode, requested, forced);
-            return requested || cancellationToken.IsCancellationRequested || process.ExitCode == 0
-                ? result : result with { Failure = failure };
+            if (requested || cancellationToken.IsCancellationRequested || process.ExitCode == 0)
+                return result;
+
+            if (failure == RecordingFailure.Authentication && result.OutputPath is null &&
+                (accountRequested || !string.IsNullOrWhiteSpace(request.Username)))
+            {
+                // SOOP can return the same login error for age and subscription restrictions.
+                return result with
+                {
+                    Failure = failure,
+                    OutputStatus = RecordingOutputStatus.AuthenticationRequired,
+                    Message = accountRequested
+                        ? "성인 인증이나 구독이 필요한 방송일 수 있어요. 이 방송을 볼 수 있는 SOOP 계정으로 로그인해 주세요."
+                        : "SOOP 로그인에 실패했어요. 계정 정보와 방송 시청 권한을 확인해 주세요."
+                };
+            }
+            return result with { Failure = failure };
         }
         finally
         {

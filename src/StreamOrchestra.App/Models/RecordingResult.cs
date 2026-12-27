@@ -20,7 +20,8 @@ public enum RecordingOutputStatus
     Empty,
     Partial,
     Verified,
-    ExecutionFailed
+    ExecutionFailed,
+    AuthenticationRequired
 }
 
 public sealed record RecordingResult(RecordingCompletion Completion, int ExitCode, string Message)

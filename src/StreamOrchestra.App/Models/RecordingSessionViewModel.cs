@@ -176,6 +176,7 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         RecordingSessionState.Stopped => "중지됨",
         RecordingSessionState.Failed => _outputStatus switch
         {
+            RecordingOutputStatus.AuthenticationRequired => "인증 필요",
             RecordingOutputStatus.Missing => "파일 없음",
             RecordingOutputStatus.Empty => "0바이트",
             RecordingOutputStatus.Partial => "부분 저장",
@@ -226,6 +227,7 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         _ when CanStop => "녹화 중지",
         _ when SchedulePaused => RequiresCredentials ? "인증 후 재개" : "예약 재개",
         _ when HasSchedule => "예약 취소",
+        _ when RequiresCredentials => "인증 후 녹화",
         _ => "녹화 시작",
     };
 
@@ -310,6 +312,11 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         if (_jobId != Guid.Empty) History?.Finish(_jobId, result, _finishedAt.Value);
         _jobId = Guid.Empty;
         _outputStatus = result.OutputStatus;
+        if (_outputStatus == RecordingOutputStatus.AuthenticationRequired && !RequiresCredentials)
+        {
+            RequiresCredentials = true;
+            OnPropertyChanged(nameof(RequiresCredentials));
+        }
         State = result.Completion switch
         {
             RecordingCompletion.Completed => RecordingSessionState.Completed,
@@ -320,6 +327,7 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         OnPropertyChanged(nameof(OutputPath));
         FileSizeText = result.OutputStatus switch
         {
+            RecordingOutputStatus.AuthenticationRequired => "녹화 시작 전",
             RecordingOutputStatus.Missing => "파일 없음",
             RecordingOutputStatus.ExecutionFailed => "파일 확인 불가",
             RecordingOutputStatus.Unverified when result.Bytes == 0 => "파일 확인 불가",

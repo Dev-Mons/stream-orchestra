@@ -57,7 +57,7 @@ public partial class AddRecordingDialog : Window
         var id = SoopChannel.Id(new StreamNavigationService().NormalizeUrl(StreamUrlTextBox.Text));
         ScheduleHint.Text = $"채널 {id ?? "(주소 확인 필요)"} · 방송 번호와 무관하게 현재 라이브를 30초마다 확인합니다. " +
             "앱 재실행 후에는 예약을 직접 재개하세요." +
-            (RequiresCredentials ? " 구독자 방송은 예약 후 인증해야 재개됩니다." : "");
+            (RequiresCredentials ? " 예약 추가 후 ‘인증 후 재개’를 눌러 로그인하세요." : "");
     }
 
     private void ChooseFolder_Click(object sender, RoutedEventArgs e)
@@ -112,7 +112,7 @@ public partial class AddRecordingDialog : Window
         var password = PasswordBox.Password;
         if (useCredentials && (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password)))
         {
-            return "구독자 전용 방송을 녹화하려면 SOOP ID와 비밀번호를 모두 입력해 주세요.";
+            return "이 방송을 볼 수 있는 SOOP 계정의 ID와 비밀번호를 모두 입력해 주세요.";
         }
 
         StreamUrl = url;

@@ -23,6 +23,13 @@ internal static class RecordingFailurePolicy
         _ => RecordingFailure.Unknown
     };
 
+    // A bare HTTP 403 or a broadcast password prompt doesn't establish that an account is needed.
+    public static bool RequestsAccount(string line) =>
+        line.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase) &&
+        (line.Contains("--username", StringComparison.OrdinalIgnoreCase) ||
+         line.Contains("subscribers only", StringComparison.OrdinalIgnoreCase) ||
+         line.Contains("login required", StringComparison.OrdinalIgnoreCase));
+
     // Retain only a category, never downloader diagnostics or supplied credentials in history.
     public static RecordingFailure FromDiagnostic(string line)
     {
@@ -38,7 +45,7 @@ internal static class RecordingFailurePolicy
         if (Has("permission denied", "access is denied", "winerror 5", "액세스가 거부"))
             return RecordingFailure.Permission;
         if (Has("401 unauthorized", "403 forbidden", "http error 401", "http error 403",
-                "login", "log in", "sign in", "password", "subscriber", "members-only",
+                "login", "log in", "sign in", "--username", "password", "subscriber", "members-only",
                 "authentication", "private broadcast", "로그인", "비밀번호", "구독자", "인증"))
             return RecordingFailure.Authentication;
         if (Has("is not live", "not currently live", "stream has ended", "broadcast has ended",

@@ -81,6 +81,7 @@ internal sealed class RecordingHistoryService
             RecordingOutputStatus.Verified => RecordingHistoryStatus.Completed,
             RecordingOutputStatus.Partial => RecordingHistoryStatus.Partial,
             RecordingOutputStatus.Missing => RecordingHistoryStatus.Missing,
+            RecordingOutputStatus.AuthenticationRequired => RecordingHistoryStatus.Failed,
             _ when result.ExitCode == -1 => RecordingHistoryStatus.Failed,
             _ => RecordingHistoryStatus.NeedsVerification
         };
