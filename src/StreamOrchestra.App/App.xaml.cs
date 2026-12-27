@@ -1,6 +1,7 @@
 ﻿using System.Configuration;
 using System.Data;
 using System.Windows;
+using StreamOrchestra.App.Services;
 
 namespace StreamOrchestra.App;
 
@@ -9,5 +10,6 @@ namespace StreamOrchestra.App;
 /// </summary>
 public partial class App : Application
 {
+    internal UpdateRestartNotice? UpdateNotice { get; init; }
 }
 

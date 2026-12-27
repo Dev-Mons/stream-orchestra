@@ -134,6 +134,7 @@ public partial class MainWindow : Window
         _updateCheckTimer = CreateUpdateCheckTimer();
 
         Loaded += MainWindow_Loaded;
+        ContentRendered += ShowUpdateRestartNotice;
         Loaded += (_, _) => StartChannelMonitoring();
         Activated += (_, _) => ShowNextChannelAlert();
         SourceInitialized += MainWindow_SourceInitialized;
@@ -1156,6 +1157,22 @@ public partial class MainWindow : Window
             _isAppStateAutoSaveReady = true;
             QueueAppStateSave();
             if (!_closed) _ = StartAutomaticUpdateCheckAsync();
+        }
+    }
+
+    private void ShowUpdateRestartNotice(object? sender, EventArgs e)
+    {
+        if (_closed || Application.Current is not App app ||
+            app.UpdateNotice?.TakeMessage(AppContext.BaseDirectory) is not { } message) return;
+
+        _isUpdateOperationInProgress = true;
+        try
+        {
+            DarkMessageDialog.Show(this, message, "업데이트 완료", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally
+        {
+            _isUpdateOperationInProgress = false;
         }
     }
 
