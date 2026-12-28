@@ -34,6 +34,11 @@ public sealed class FocusViewTests(DesktopDispatcher desktop)
 
         Press(Key.F);
         Assert.True(main.Width > side.Width);
+        Assert.Equal(side.Width, Canvas.GetLeft(main), 6);
+        Assert.Equal(0, Canvas.GetLeft(side));
+        Press(Key.F);
+        Assert.Equal(main.Width, side.Width);
+        Press(Key.F);
         var changes = 0;
         side.VolumeChanged += _ => changes++;
         await Wheel(side);
@@ -50,6 +55,8 @@ public sealed class FocusViewTests(DesktopDispatcher desktop)
 
         await side.Browser.ExecuteScriptAsync("document.dispatchEvent(new PointerEvent('pointerdown',{button:0}))");
         await Until(() => side.Width > main.Width);
+        Assert.Equal(main.Width, Canvas.GetLeft(side), 6);
+        Assert.Equal(0, Canvas.GetLeft(main));
         Press(Key.Escape);
         Assert.Equal(main.Width, side.Width);
         await Wheel(main);

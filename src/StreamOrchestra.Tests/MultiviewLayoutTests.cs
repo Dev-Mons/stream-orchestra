@@ -418,6 +418,89 @@ public sealed class MultiviewLayoutTests(DesktopDispatcher desktop)
                     await (Task)Call("ApplyDirectLayoutAsync", RuntimeLayout.Grid(2))!;
                     Assert.True(await (Task<bool>)Call("ApplyWorkspaceAsync", before, true)!);
                     Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("UndoLayoutButton")).Visibility);
+
+                    await (Task)Call("ApplyRemovalAsync", new[] { 4 }, RuntimeLayout.Grid(3))!;
+                    window.UpdateLayout();
+                    Call("SelectSlot", slots[2]);
+                    var remaining = slots[..3];
+                    static Rect Bounds(StreamSlotView s) => new(Canvas.GetLeft(s), Canvas.GetTop(s), s.Width, s.Height);
+                    var positions = remaining.Select(Bounds).ToArray();
+                    var browsers = remaining.Select(s => s.Browser.CoreWebView2).ToArray();
+                    var urls = remaining.Select(s => s.CurrentUrl).ToArray();
+                    void EnterFocus()
+                    {
+                        Click("FocusViewButton");
+                        Assert.Equal("집중 해제", window.FocusViewButton.Content);
+                        Assert.Equal(Visibility.Collapsed, window.UndoLayoutButton.Visibility);
+                        Assert.True(slots[2].Width > slots[0].Width);
+                        Assert.All(remaining[..2], s => Assert.Equal(Bounds(slots[2]).Left, Bounds(s).Right, 6));
+                    }
+                    void AssertFocusExited()
+                    {
+                        Assert.Equal(Visibility.Visible, window.UndoLayoutButton.Visibility);
+                        Assert.Equal("집중 보기", window.FocusViewButton.Content);
+                        Assert.Equal(remaining, Slots());
+                        Assert.Equal(positions, Slots().Select(Bounds));
+                        Assert.Equal(browsers, Slots().Select(s => s.Browser.CoreWebView2));
+                        Assert.Equal(urls, Slots().Select(s => s.CurrentUrl));
+                        Assert.Equal("about:blank", slots[3].CurrentUrl);
+                    }
+                    EnterFocus();
+                    Call("SetRemoveModeActive", true);
+                    await browsers[2].ExecuteScriptAsync("""
+                        document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ',ctrlKey:true}));
+                        """);
+                    await WaitUntil(() => Equals("집중 보기", window.FocusViewButton.Content));
+                    AssertFocusExited();
+                    EnterFocus();
+                    Click("FocusViewButton");
+                    AssertFocusExited();
+                    EnterFocus();
+                    Call("OnSlotKeyStateChanged", (int)'Q', true);
+                    AssertFocusExited();
+                    EnterFocus();
+                    Call("OnSlotKeyStateChanged", ShortcutSettings.VkEscape, true);
+                    AssertFocusExited();
+
+                    bool explorerFocused = true;
+                    Func<bool> isCurrentBrowser = () => explorerFocused;
+                    Task ExplorerUndo(Task<bool> check) => (Task)Call("TryUndoAfterCheckAsync", check, isCurrentBrowser)!;
+
+                    // The address bar takes focus after the DOM allows undo but before the UI continuation.
+                    var allowed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var delayedUndo = ExplorerUndo(allowed.Task);
+                    allowed.SetResult(true);
+                    explorerFocused = false;
+                    await delayedUndo;
+                    AssertFocusExited();
+                    explorerFocused = true;
+
+                    // Complete the explorer DOM check only after the user has changed focus.
+                    EnterFocus();
+                    var check = new TaskCompletionSource<bool>();
+                    var pending = ExplorerUndo(check.Task);
+                    Click("FocusViewButton");
+                    check.SetResult(true);
+                    await pending;
+                    AssertFocusExited();
+
+                    EnterFocus();
+                    check = new TaskCompletionSource<bool>();
+                    pending = ExplorerUndo(check.Task);
+                    Click("FocusViewButton");
+                    EnterFocus();
+                    check.SetResult(true);
+                    await pending;
+                    Assert.Equal("집중 해제", window.FocusViewButton.Content);
+                    await ExplorerUndo(Task.FromResult(false));
+                    Assert.Equal("집중 해제", window.FocusViewButton.Content);
+                    await ExplorerUndo(Task.FromResult(true));
+                    AssertFocusExited();
+                    Click("UndoLayoutButton");
+                    await WaitUntil(CanSave);
+                    Assert.Equal(slots, Slots());
+                    Assert.Equal(before.Slots.Select(State), Capture().Slots.Select(State));
+
                     await (Task)Call("ApplyRemovalAsync", new[] { 1, 3 }, RuntimeLayout.Grid(2))!;
                     Volatile.Write(ref failFirst, true);
                     Click("UndoLayoutButton");

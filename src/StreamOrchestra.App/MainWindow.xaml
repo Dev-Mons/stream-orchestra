@@ -127,9 +127,9 @@
                                 Margin="0,0,2,0" Content="집중 보기" Focusable="False"
                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="FocusView_Click" />
                         <Button x:Name="UndoLayoutButton" DockPanel.Dock="Left"
-                                Margin="0,0,2,0" Content="실행 취소" Visibility="Collapsed"
+                                Margin="0,0,2,0" Content="배치 실행 취소" Visibility="Collapsed"
                                 Style="{StaticResource Button.AccentTeal}" Height="26" FontSize="{StaticResource Font.Size.Caption}" Padding="8,0"
-                                ToolTip="실행 취소 (Ctrl+Z) · 과거 시점이 아니라 현재 생방송으로 돌아갑니다."
+                                ToolTip="배치 실행 취소 (Ctrl+Z) · 이전 배치를 복원하고 닫은 방송을 현재 생방송 시점부터 다시 엽니다."
                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="UndoLayout_Click" />
 
                         <Border DockPanel.Dock="Left" Style="{StaticResource ToolbarDivider}" />

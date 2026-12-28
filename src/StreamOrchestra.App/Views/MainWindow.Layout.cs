@@ -10,6 +10,7 @@ namespace StreamOrchestra.App;
 public partial class MainWindow
 {
     private bool _focusedView;
+    private int _focusVersion;
     private bool _removing;
     private LayoutUndo? _undo;
 
@@ -32,9 +33,14 @@ public partial class MainWindow
 
     private void RefreshFocus()
     {
+        // A pending explorer undo must not act on a new focus session or target.
+        _focusVersion++;
+        RefreshUndoButton();
         FocusViewButton.IsEnabled = _selectedLayout?.Slots.Count > 1;
-        FocusViewButton.Content = _focusedView ? "복귀" : "집중 보기";
-        FocusViewButton.ToolTip = $"집중 보기 ({_shortcutSettings.FocusKey.Name}) · Esc로 복귀";
+        FocusViewButton.Content = _focusedView ? "집중 해제" : "집중 보기";
+        FocusViewButton.ToolTip = _focusedView
+            ? $"집중 해제 ({_shortcutSettings.FocusKey.Name} 또는 Esc) · 현재 방송을 그대로 두고 원래 배치로 돌아갑니다."
+            : $"집중 보기 ({_shortcutSettings.FocusKey.Name}) · 선택한 방송을 오른쪽에 크게 표시합니다.";
         foreach (var slot in _slots) slot.SetFocusedView(_focusedView);
         if (SlotsGrid.Children.Count == 1 && SlotsGrid.Children[0] is FrameworkElement surface)
         {
@@ -63,33 +69,49 @@ public partial class MainWindow
     private void SetUndo(LayoutUndo? undo)
     {
         _undo = undo;
-        UndoLayoutButton.Visibility = undo is null ? Visibility.Collapsed : Visibility.Visible;
+        RefreshUndoButton();
     }
 
-    private async Task TryUndoFromExplorerAsync(Microsoft.Web.WebView2.Wpf.WebView2 browser)
+    private void RefreshUndoButton() =>
+        UndoLayoutButton.Visibility = !_focusedView && _undo is not null ? Visibility.Visible : Visibility.Collapsed;
+
+    private Task TryUndoFromExplorerAsync(Microsoft.Web.WebView2.Wpf.WebView2 browser)
+    {
+        if (browser.CoreWebView2 is not { } core) return Task.CompletedTask;
+        return TryUndoAfterCheckAsync(CanUndoFromExplorerAsync(core),
+            () => Keyboard.FocusedElement == browser && browser.CoreWebView2 == core);
+    }
+
+    private async Task TryUndoAfterCheckAsync(Task<bool> check, Func<bool> isCurrentBrowser)
     {
         var snapshot = _undo;
-        // Leave the synchronous WebView2 accelerator callback before querying the DOM.
-        await System.Windows.Threading.Dispatcher.Yield();
-        if (browser.CoreWebView2 is not { } core) return;
+        var focusVersion = _focusVersion;
         try
         {
-            var canUndo = await core.ExecuteScriptAsync("""
-                (() => {
-                  let el = document.activeElement;
-                  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-                  return !!el && document.designMode !== 'on' && !el.isContentEditable &&
-                    !el.closest('input, textarea, select, iframe, frame, [role="textbox"]');
-                })()
-                """);
-            if (canUndo == "true" && !_closed && ReferenceEquals(snapshot, _undo) &&
-                Keyboard.FocusedElement == browser && browser.CoreWebView2 == core)
-                UndoLayout_Click(this, new RoutedEventArgs());
+            if (!await check || _closed || focusVersion != _focusVersion || !ReferenceEquals(snapshot, _undo) ||
+                !isCurrentBrowser()) return;
         }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             // The explorer closed or navigated before the focus check finished.
+            return;
         }
+        UndoLayout_Click(this, new RoutedEventArgs());
+    }
+
+    private static async Task<bool> CanUndoFromExplorerAsync(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        // Leave the synchronous WebView2 accelerator callback before querying the DOM.
+        await System.Windows.Threading.Dispatcher.Yield();
+        var canUndo = await core.ExecuteScriptAsync("""
+            (() => {
+              let el = document.activeElement;
+              while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+              return !!el && document.designMode !== 'on' && !el.isContentEditable &&
+                !el.closest('input, textarea, select, iframe, frame, [role="textbox"]');
+            })()
+            """);
+        return canUndo == "true";
     }
 
     private async void UndoLayout_Click(object sender, RoutedEventArgs e)
@@ -98,6 +120,11 @@ public partial class MainWindow
             _layoutTransitionCoordinator.IsRunning) return;
         SetRemoveModeActive(false);
         SetSwapModeActive(false);
+        if (_focusedView)
+        {
+            ToggleFocus();
+            return;
+        }
         await RunLayoutTransitionAsync(() => UndoLayoutAsync(snapshot));
     }
 

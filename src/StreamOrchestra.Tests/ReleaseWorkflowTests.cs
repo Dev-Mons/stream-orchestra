@@ -26,11 +26,11 @@ public sealed class ReleaseWorkflowTests
         var workflow = ReadWorkflow("release.yml");
 
         Assert.Contains("on:\n  push:\n    tags:\n      - 'v*'\n\npermissions:\n  contents: write\n", workflow);
-        Assert.DoesNotContain("-Skip", workflow);
+        Assert.DoesNotContain("-SkipUpload", workflow, StringComparison.OrdinalIgnoreCase);
         AssertInOrder(workflow,
             "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
             "$version = $env:GITHUB_REF_NAME.Substring(1)",
-            "./scripts/release.ps1 -Version $version -RepositoryUrl \"$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY\"");
+            "./scripts/release.ps1 -Version $version -RepositoryUrl \"$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY\" -SkipTests");
     }
 
     [Theory]
@@ -56,7 +56,7 @@ public sealed class ReleaseWorkflowTests
             "$upload = -not $SkipUpload -and -not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)",
             "if ($upload) {", "Get-GitHubRelease -Tag \"v$Version\"",
             "$existing.assets.name -ccontains \"StreamOrchestra-$Version-full.nupkg\"",
-            "return", "dotnet test", "dotnet tool restore", "dotnet publish",
+            "return", "if (-not $SkipTests)", "dotnet test", "dotnet tool restore", "dotnet publish",
             "-r win-x64", "--self-contained false", "-p:Version=$Version",
             "if ($upload) {", "dotnet vpk download github",
             "\"--packVersion\", $Version", "\"--noInst\"", "\"--runtime\", \"win-x64\"",

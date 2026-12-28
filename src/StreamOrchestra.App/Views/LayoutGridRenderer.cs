@@ -69,18 +69,18 @@ public static class LayoutGridRenderer
             var columns = (count + 4) / 5;
             var rows = (count + columns - 1) / columns;
             var main = columns == 1 ? .76 : .64;
+            var width = (1 - main) / columns;
             var index = 0;
             var focused = new List<(FrameworkElement, LayoutSlotBounds)>();
             foreach (var (child, _) in Placements)
             {
                 if (child is StreamSlotView slot && slot.SlotId == FocusedSlot)
                 {
-                    focused.Add((child, new LayoutSlotBounds(0, 0, main, 1)));
+                    focused.Add((child, new LayoutSlotBounds(1 - main, 0, main, 1)));
                     continue;
                 }
 
-                var width = (1 - main) / columns;
-                focused.Add((child, new LayoutSlotBounds(main + index % columns * width,
+                focused.Add((child, new LayoutSlotBounds(index % columns * width,
                     (index / columns) / (double)rows, width, 1d / rows)));
                 index++;
             }
