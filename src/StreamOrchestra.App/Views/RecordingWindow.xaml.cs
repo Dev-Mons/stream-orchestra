@@ -20,6 +20,7 @@ public partial class RecordingWindow : Window
 {
     private const int MaxConcurrentRecordings = 5;
     private readonly RecordingToolService _toolService;
+    internal Func<RecordingRequest, CancellationToken, Task<Uri>>? ExplorerStream { get; init; }
     private readonly RecordingCatalogStorageService _catalogStorage;
     private readonly Func<int, bool>? _confirmExit;
     private readonly RecordingHistoryService _history;
@@ -130,7 +131,7 @@ public partial class RecordingWindow : Window
     private async Task ShowAddRecordingDialogAsync(string? suggestedUrl = null)
     {
         if (ExitPending) return;
-        var dialog = new AddRecordingDialog(suggestedUrl, _outputFolder) { Owner = this };
+        var dialog = new AddRecordingDialog(suggestedUrl, _outputFolder, ExplorerStream != null) { Owner = this };
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -177,9 +178,9 @@ public partial class RecordingWindow : Window
             _outputFolder,
             dialog.QualityId,
             DateTimeOffset.Now,
-            dialog.Username,
-            dialog.Password);
-        var metadata = await TryResolveMetadataAsync(request);
+            dialog.Username);
+        // yt-dlp logs in on each invocation. Only the recording process should receive credentials.
+        var metadata = dialog.RequiresCredentials ? null : await TryResolveMetadataAsync(request);
         if (ExitPending || _recordings.Any(r => r.StreamUrl.Equals(request.StreamUrl, StringComparison.OrdinalIgnoreCase)))
             return;
         var recording = new RecordingSessionViewModel(
@@ -188,13 +189,13 @@ public partial class RecordingWindow : Window
             metadata?.ThumbnailPath,
             metadata?.DisplayName,
             metadata?.Title,
-            requiresCredentials: !string.IsNullOrWhiteSpace(dialog.Username));
+            requiresCredentials: dialog.RequiresCredentials);
         recording.PropertyChanged += Recording_PropertyChanged;
         _recordings.Add(recording);
         RecordingListBox.SelectedItem = recording;
         SaveCatalog();
         RefreshChrome();
-        await StartRecordingSessionAsync(recording, dialog.Username, dialog.Password);
+        await StartRecordingSessionAsync(recording, dialog.Username, dialog.Password, dialog.UseExplorer, refreshMetadata: false);
     }
 
     internal bool AddSchedule(AddRecordingDialog dialog)
@@ -218,7 +219,8 @@ public partial class RecordingWindow : Window
         return true;
     }
 
-    private void StartScheduled(RecordingSessionViewModel recording, string broadcast, string? username, string? password)
+    private void StartScheduled(RecordingSessionViewModel recording, string broadcast, string? username, string? password,
+        bool useExplorer)
     {
         if (_toolService.FindExecutable() is not { } executable ||
             _toolService.FindFfmpegExecutable() is not { } ffmpeg)
@@ -227,7 +229,8 @@ public partial class RecordingWindow : Window
             return;
         }
         recording.History = _history;
-        Track(recording, recording.StartAsync(executable, ffmpeg, recording.OutputFolder, username, password, broadcast));
+        Track(recording, recording.StartAsync(executable, ffmpeg, recording.OutputFolder, username, password, broadcast,
+            useExplorer ? ExplorerStream : null));
     }
 
     private void CancelSchedule_Click(object sender, RoutedEventArgs e)
@@ -256,33 +259,39 @@ public partial class RecordingWindow : Window
             return;
         }
 
-        string? username = recording.Request.Username;
+        string? username = null;
         string? password = null;
+        var useExplorer = false;
         if (recording.RequiresCredentials)
         {
-            var credentialsDialog = new RecordingCredentialsDialog(username) { Owner = this };
+            var credentialsDialog = new RecordingCredentialsDialog(recording.Request.Username,
+                allowPublicRecording: !recording.HasSchedule,
+                allowExplorer: ExplorerStream != null && ExplorerLiveStream.Supports(recording.StreamUrl)) { Owner = this };
             if (credentialsDialog.ShowDialog() != true)
             {
                 return;
             }
 
             username = credentialsDialog.Username;
-            password = credentialsDialog.Password;
+            useExplorer = credentialsDialog.UseExplorer;
+            password = username == null ? null : credentialsDialog.Password;
         }
 
         if (recording.Schedule is { } schedule)
         {
             if (await EnsureRecordingToolsAsync() && _recordings.Contains(recording) && recording.SchedulePaused)
-                _scheduler.Arm(recording, schedule, username, password);
+                _scheduler.Arm(recording, schedule, username, password, useExplorer);
             return;
         }
-        await StartRecordingSessionAsync(recording, username, password);
+        await StartRecordingSessionAsync(recording, username, password, useExplorer);
     }
 
     private async Task StartRecordingSessionAsync(
         RecordingSessionViewModel recording,
         string? username = null,
-        string? password = null)
+        string? password = null,
+        bool useExplorer = false,
+        bool refreshMetadata = true)
     {
         if (ExitPending || recording.IsActive || recording.HasSchedule)
         {
@@ -313,9 +322,9 @@ public partial class RecordingWindow : Window
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(recording.ThumbnailSource))
+        if (refreshMetadata && !useExplorer && username == null && string.IsNullOrWhiteSpace(recording.ThumbnailSource))
         {
-            var metadataRequest = recording.Request with { Username = username, Password = password };
+            var metadataRequest = recording.Request with { Username = null, Password = null };
             await RefreshMetadataAsync(recording, metadataRequest);
         }
 
@@ -333,7 +342,8 @@ public partial class RecordingWindow : Window
             ffmpegExecutablePath,
             _outputFolder,
             username,
-            password);
+            password,
+            explorer: useExplorer ? ExplorerStream : null);
         Track(recording, task);
     }
 
@@ -839,13 +849,13 @@ public partial class RecordingWindow : Window
     private async void RecheckHistory_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: RecordingHistoryEntry item } button) return;
-        button.IsEnabled = false;
+        button.SetCurrentValue(IsEnabledProperty, false);
         button.Content = "검사 중…";
         try { await _history.RecheckAsync(item, _toolService.FindFfprobeExecutable, _windowLifetime.Token); }
         finally
         {
             button.Content = "파일 재검사";
-            button.IsEnabled = true;
+            button.GetBindingExpression(IsEnabledProperty)?.UpdateTarget();
         }
     }
 

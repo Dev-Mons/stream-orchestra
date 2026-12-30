@@ -10,9 +10,10 @@ namespace StreamOrchestra.App.Views;
 
 public partial class AddRecordingDialog : Window
 {
-    public AddRecordingDialog(string? suggestedUrl, string? outputFolder = null)
+    public AddRecordingDialog(string? suggestedUrl, string? outputFolder = null, bool allowExplorer = false)
     {
         InitializeComponent();
+        if (allowExplorer) ExplorerCheckBox.Visibility = Visibility.Visible;
         FolderPath.Text = outputFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
         var start = DateTimeOffset.Now.AddMinutes(10);
         StartTime.Text = start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
@@ -38,6 +39,7 @@ public partial class AddRecordingDialog : Window
 
     public RecordingSchedule? Schedule { get; private set; }
     public bool RequiresCredentials => SubscriberRecordingCheckBox.IsChecked == true;
+    internal bool UseExplorer => StartMode.SelectedIndex == 0 && RequiresCredentials && ExplorerCheckBox.IsChecked == true;
 
     private void SubscriberRecordingCheckBox_Changed(object sender, RoutedEventArgs e) => UpdateMode();
 
@@ -51,6 +53,11 @@ public partial class AddRecordingDialog : Window
         CredentialsPanel.Visibility = manual && RequiresCredentials
             ? Visibility.Visible
             : Visibility.Collapsed;
+        DirectLogin.Visibility = UseExplorer ? Visibility.Collapsed : Visibility.Visible;
+        if (UseExplorer) PasswordBox.Clear();
+        LoginHint.Text = UseExplorer
+            ? "왼쪽 SOOP 탐색에서 이 방송을 볼 수 있는 계정으로 로그인하세요."
+            : "직접 로그인할 때는 SOOP 계정을 입력하세요. 비밀번호는 저장하지 않습니다.";
         Submit.Content = manual ? "녹화 목록에 추가" : "예약 추가";
         if (manual) return;
         PasswordBox.Clear();
@@ -107,7 +114,9 @@ public partial class AddRecordingDialog : Window
                 Schedule = schedule;
             }
         }
-        var useCredentials = Schedule == null && RequiresCredentials;
+        if (UseExplorer && !ExplorerLiveStream.Supports(url))
+            return "탐색 프로필로 녹화하려면 SOOP 라이브 방송 주소를 입력해 주세요.";
+        var useCredentials = Schedule == null && RequiresCredentials && !UseExplorer;
         var username = UsernameTextBox.Text.Trim();
         var password = PasswordBox.Password;
         if (useCredentials && (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password)))

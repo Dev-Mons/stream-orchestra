@@ -37,7 +37,7 @@ public sealed class RecordingSchedulerTests : IDisposable
     {
         _scheduler = new(_clock, 5, _active, () => _exit,
             (channel, token) => { _lookups++; return _lookup(channel, token); }, _ => _low,
-            (session, url, _, _) => { _started.Add(url); _active.Add(session); }, _stopped.Add);
+            (session, url, _, _, _) => { _started.Add(url); _active.Add(session); }, _stopped.Add);
     }
 
     private RecordingSessionViewModel Session(string id = "sample", bool auth = false) =>
@@ -222,6 +222,7 @@ public sealed class RecordingSchedulerTests : IDisposable
     [Theory]
     [InlineData("ERROR: HTTP Error 403: Forbidden", "인증 필요")]
     [InlineData("ERROR: Login required", "인증 필요")]
+    [InlineData("ERROR: This video is DRM protected", "DRM 보호")]
     [InlineData("ERROR: [Errno 28] No space left on device", "공간 부족")]
     [InlineData("ERROR: Permission denied", "권한 없음")]
     [InlineData("ERROR: stream has ended", "방송 종료")]

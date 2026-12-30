@@ -24,6 +24,8 @@ internal sealed record RecordingHistoryEntry(
     [JsonIgnore]
     public bool CanManage => !IsActive;
     [JsonIgnore]
+    public bool CanRecheck => CanManage && Result?.OutputStatus != RecordingOutputStatus.Protected;
+    [JsonIgnore]
     public bool NeedsAttention => !IsActive && Status is not (RecordingHistoryStatus.Completed
         or RecordingHistoryStatus.Stopped or RecordingHistoryStatus.Rechecked);
     [JsonIgnore]
@@ -38,6 +40,7 @@ internal sealed record RecordingHistoryEntry(
         RecordingHistoryStatus.Recoverable => "복구 가능",
         RecordingHistoryStatus.Missing => "파일 없음",
         RecordingHistoryStatus.Rechecked => "재검사 통과",
+        RecordingHistoryStatus.Failed when Result?.OutputStatus == RecordingOutputStatus.Protected => "DRM 보호 · 녹화 불가",
         _ => "실패"
     };
     [JsonIgnore]

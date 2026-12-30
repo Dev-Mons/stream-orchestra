@@ -1084,7 +1084,8 @@ public partial class MainWindow : Window
             : null;
         var window = new RecordingWindow(suggestedUrl)
         {
-            Owner = this
+            Owner = this,
+            ExplorerStream = new ExplorerLiveStream(_profileService, new WindowInteropHelper(this).Handle).ResolveAsync
         };
         _recordingWindow = window;
         window.SetHighlightKey(_shortcutSettings.HighlightKey);

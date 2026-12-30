@@ -29,6 +29,7 @@ public sealed class RecordingOutputTests : IDisposable
             using System.Threading;
             class Tool {
                 static int Main(string[] args) {
+                    if (args[0] == "-nostats") return -138;
                     var mode = Path.GetFileName(args[args.Length - 1]);
                     if (args[0] == "-v") {
                         mode = mode.Substring(mode.IndexOf(' ') + 1);
@@ -44,6 +45,12 @@ public sealed class RecordingOutputTests : IDisposable
                         Console.WriteLine(mode.StartsWith("unknown") ? "{}" :
                             "{\"streams\":[{\"codec_type\":\"video\"}],\"format\":{\"duration\":\"2.5\"}}");
                         return 0;
+                    }
+                    if (mode == "public" && (Array.IndexOf(args, "--username") >= 0 || Array.IndexOf(args, "--password") >= 0))
+                        return 2;
+                    if (mode == "second-login") {
+                        Console.Error.WriteLine("ERROR: [soop:live] Unable to login: soop:live said: https://login.sooplive.com/afreeca/second_login.php");
+                        return 1;
                     }
                     if (mode == "restricted" && Array.IndexOf(args, "--username") < 0) {
                         Console.Error.WriteLine("ERROR: [soop:live] sample: This livestream is for subscribers only. Use --username and --password, --netrc-cmd, or --netrc (afreecatv) to provide account credentials");
@@ -175,6 +182,41 @@ public sealed class RecordingOutputTests : IDisposable
         Assert.Equal(RecordingCompletion.Completed, retry.Completion);
         Assert.Equal("완료", session.StateLabel);
         Assert.Null(session.Request.Password);
+    }
+
+    [Fact]
+    public async Task PublicRetryDoesNotSendSavedIdAndClearsLoginRequirement()
+    {
+        using var session = new RecordingSessionViewModel("job", Request("public") with { Username = "viewer" },
+            requiresCredentials: true) { ProbeResolver = () => Tool };
+        var result = await session.StartAsync(Tool, Tool, folder);
+        Assert.Equal(RecordingCompletion.Completed, result.Completion);
+        Assert.False(session.ToCatalogItem().RequiresCredentials);
+        Assert.Null(session.ToCatalogItem().Username);
+        Assert.Equal("녹화 시작", session.PrimaryActionLabel);
+    }
+
+    [Fact]
+    public async Task SecondLoginIsDistinguishedFromARestrictedBroadcast()
+    {
+        using var session = new RecordingSessionViewModel("job", Request("second-login"),
+            requiresCredentials: true);
+        var result = await session.StartAsync(Tool, Tool, folder, "viewer", "temporary");
+        Assert.Equal(RecordingOutputStatus.AuthenticationRequired, result.OutputStatus);
+        Assert.Contains("추가 인증", result.Message);
+        Assert.DoesNotContain("https://", result.Message);
+    }
+
+    [Fact]
+    public async Task ExplorerMediaTimeoutDoesNotReportMissingFile()
+    {
+        using var session = new RecordingSessionViewModel("job", Request("timeout"));
+        var result = await session.StartAsync(Tool, Tool, folder, explorer: (_, _) =>
+            Task.FromResult(new Uri("https://stream.sooplive.com/sample.m3u8")));
+        Assert.Equal(RecordingFailure.Transient, result.Failure);
+        Assert.Equal(RecordingOutputStatus.ExecutionFailed, result.OutputStatus);
+        Assert.Contains("시간이 초과", result.Message);
+        Assert.DoesNotContain("파일 없음", session.StateLabel);
     }
 
     [Fact]

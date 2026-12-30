@@ -4,13 +4,17 @@ namespace StreamOrchestra.App.Views;
 
 public partial class RecordingCredentialsDialog : Window
 {
-    public RecordingCredentialsDialog(string? username)
+    public RecordingCredentialsDialog(string? username, bool allowPublicRecording = false,
+        bool allowExplorer = false)
     {
         InitializeComponent();
+        if (allowPublicRecording) PublicRecordingButton.Visibility = Visibility.Visible;
+        if (allowExplorer) ExplorerOption.Visibility = Visibility.Visible;
         UsernameTextBox.Text = username ?? "";
         Loaded += (_, _) =>
         {
-            if (string.IsNullOrWhiteSpace(UsernameTextBox.Text))
+            if (allowExplorer) ExplorerOption.Children[0].Focus();
+            else if (string.IsNullOrWhiteSpace(UsernameTextBox.Text))
             {
                 UsernameTextBox.Focus();
             }
@@ -21,9 +25,24 @@ public partial class RecordingCredentialsDialog : Window
         };
     }
 
-    public string Username { get; private set; } = "";
+    public string? Username { get; private set; }
 
     public string Password { get; private set; } = "";
+
+    internal bool UseExplorer { get; private set; }
+
+    private void ExplorerButton_Click(object sender, RoutedEventArgs e)
+    {
+        PasswordBox.Clear();
+        UseExplorer = true;
+        DialogResult = true;
+    }
+
+    private void PublicRecordingButton_Click(object sender, RoutedEventArgs e)
+    {
+        PasswordBox.Clear();
+        DialogResult = true;
+    }
 
     private void StartButton_Click(object sender, RoutedEventArgs e)
     {

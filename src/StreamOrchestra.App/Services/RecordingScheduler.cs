@@ -11,7 +11,7 @@ internal sealed class RecordingScheduler(
     Func<bool> exitPending,
     Func<string, CancellationToken, Task<string?>> lookup,
     Func<string, bool> lowSpace,
-    Action<RecordingSessionViewModel, string, string?, string?> start,
+    Action<RecordingSessionViewModel, string, string?, string?, bool> start,
     Action<RecordingSessionViewModel> stop) : IDisposable
 {
     private static readonly int[] RetrySeconds = [5, 15, 30];
@@ -20,12 +20,13 @@ internal sealed class RecordingScheduler(
     private TimeSpan Elapsed => clock.GetElapsedTime(_origin);
 
     private sealed class Job(RecordingSchedule schedule, string channel, string? username, string? password,
-        DateTimeOffset now, TimeSpan elapsed) : IDisposable
+        DateTimeOffset now, TimeSpan elapsed, bool useExplorer) : IDisposable
     {
         public readonly RecordingSchedule Schedule = schedule;
         public readonly string Channel = channel;
         public readonly string? Username = username;
         public readonly string? Password = password;
+        public readonly bool UseExplorer = useExplorer;
         public readonly CancellationTokenSource Lifetime = new();
         public DateTimeOffset LastUtc = now;
         public TimeSpan LastTick = elapsed;
@@ -65,17 +66,17 @@ internal sealed class RecordingScheduler(
     }
 
     public void Arm(RecordingSessionViewModel session, RecordingSchedule schedule,
-        string? username = null, string? password = null)
+        string? username = null, string? password = null, bool useExplorer = false)
     {
         if (exitPending() || session.IsActive || _jobs.ContainsKey(session)) return;
         if (!schedule.IsValid || SoopChannel.Id(session.StreamUrl) is not { } channel)
             throw new ArgumentException("예약 채널과 시간, 폴더를 확인해 주세요.");
-        if (session.RequiresCredentials && (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password)))
+        if (!useExplorer && session.RequiresCredentials && (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password)))
         {
             session.SetSchedule(schedule, "인증 필요 · 일시 정지", paused: true);
             return;
         }
-        _jobs.Add(session, new(schedule, channel, username, password, clock.GetUtcNow(), Elapsed));
+        _jobs.Add(session, new(schedule, channel, username, password, clock.GetUtcNow(), Elapsed, useExplorer));
         session.SetSchedule(schedule, schedule.StartAt == null ? "방송 시작 대기" : "예약 시각 대기");
     }
 
@@ -197,7 +198,7 @@ internal sealed class RecordingScheduler(
             job.FirstStart ??= Elapsed;
             job.Running = true;
             session.SetSchedule(job.Schedule, job.ClockNote + "예약 녹화 중");
-            start(session, broadcast, job.Username, job.Password);
+            start(session, broadcast, job.Username, job.Password, job.UseExplorer);
         }
         finally
         {
@@ -230,6 +231,7 @@ internal sealed class RecordingScheduler(
         Finish(session, failure switch
         {
             RecordingFailure.Authentication => "인증 필요 · 예약 일시 정지",
+            RecordingFailure.Protected => "DRM 보호 · 예약 종료",
             RecordingFailure.Permission => "저장 권한 없음 · 예약 중지",
             RecordingFailure.DiskFull => "저장 공간 부족 · 예약 중지",
             RecordingFailure.Ended => "방송 종료 · 예약 종료",

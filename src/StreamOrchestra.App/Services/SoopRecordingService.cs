@@ -139,9 +139,9 @@ public sealed class SoopRecordingService : IDisposable
 
     internal async Task<RecordingResult> RecordJobAsync(
         Guid jobId, string executablePath, string ffmpegExecutablePath, RecordingRequest request,
-        IProgress<string>? output, CancellationToken cancellationToken)
+        IProgress<string>? output, CancellationToken cancellationToken, Uri? explorerMedia = null)
     {
-        if (!File.Exists(executablePath))
+        if (explorerMedia == null && !File.Exists(executablePath))
         {
             throw new FileNotFoundException("녹화 도구를 찾을 수 없습니다.", executablePath);
         }
@@ -170,12 +170,28 @@ public sealed class SoopRecordingService : IDisposable
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = folder
         };
-        var arguments = BuildArguments(request with { OutputFolder = folder }, ffmpegExecutablePath).ToList();
-        var template = arguments.LastIndexOf("--output") + 1;
-        arguments[template] = $"{job} {arguments[template]}";
-        arguments.InsertRange(0, ["--encoding", "utf-8", "--no-simulate", "--no-quiet",
-            "--progress-template", "download:SO_PATH:%(progress.filename)s",
-            "--print", "before_dl:SO_PATH:%(filename)s", "--print", "after_move:SO_PATH:%(filepath)s"]);
+        List<string> arguments;
+        string? directPath = null;
+        if (explorerMedia == null)
+        {
+            arguments = BuildArguments(request with { OutputFolder = folder }, ffmpegExecutablePath).ToList();
+            var template = arguments.LastIndexOf("--output") + 1;
+            arguments[template] = $"{job} {arguments[template]}";
+            arguments.InsertRange(0, ["--encoding", "utf-8", "--no-simulate", "--no-quiet",
+                "--progress-template", "download:SO_PATH:%(progress.filename)s",
+                "--print", "before_dl:SO_PATH:%(filename)s", "--print", "after_move:SO_PATH:%(filepath)s"]);
+        }
+        else
+        {
+            if (!ExplorerLiveStream.IsMediaUri(explorerMedia) || SoopChannel.Id(request.StreamUrl) is not { } channel)
+                throw new InvalidDataException("SOOP 영상 주소를 확인할 수 없습니다.");
+            directPath = Path.Combine(folder, $"{job} {channel} {request.StartedAt:yyyyMMdd_HHmmss}.ts");
+            startInfo.FileName = ffmpegExecutablePath;
+            arguments = ["-nostats", "-hide_banner", "-loglevel", "error", "-n", "-stdin",
+                "-protocol_whitelist", "https,tls,tcp,crypto", "-rw_timeout", "15000000",
+                "-referer", "https://play.sooplive.com/", "-i", explorerMedia.AbsoluteUri,
+                "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-f", "mpegts", directPath];
+        }
         foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
 
         var process = new Process
@@ -196,6 +212,7 @@ public sealed class SoopRecordingService : IDisposable
                 stdout.TrySetResult();
                 return;
             }
+            if (directPath != null) return;
             if (TryReadOutputPath(line, folder, job) is { } path)
             {
                 lock (_sync)
@@ -208,6 +225,7 @@ public sealed class SoopRecordingService : IDisposable
         };
         var failure = RecordingFailure.Unknown;
         var accountRequested = false;
+        string? loginError = null;
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) stderr.TrySetResult();
@@ -216,7 +234,9 @@ public sealed class SoopRecordingService : IDisposable
                 var category = RecordingFailurePolicy.FromDiagnostic(e.Data);
                 if (category > failure) failure = category;
                 accountRequested |= RecordingFailurePolicy.RequestsAccount(e.Data);
-                ReportLine(output, e.Data);
+                loginError ??= RecordingFailurePolicy.LoginError(e.Data);
+                // Signed media links may appear in FFmpeg diagnostics.
+                if (directPath == null) ReportLine(output, e.Data);
             }
         };
 
@@ -230,7 +250,7 @@ public sealed class SoopRecordingService : IDisposable
 
             _process = process;
             _stop = stop;
-            _outputPath = null;
+            _outputPath = directPath;
         }
 
         try
@@ -275,6 +295,18 @@ public sealed class SoopRecordingService : IDisposable
             if (requested || cancellationToken.IsCancellationRequested || process.ExitCode == 0)
                 return result;
 
+            if (failure == RecordingFailure.Protected && result.Bytes == 0)
+                return RecordingResult.ProtectedBroadcast(process.ExitCode);
+            if (directPath != null && result.Bytes == 0 && failure == RecordingFailure.Authentication)
+                return ExplorerLoginRequired(process.ExitCode);
+            if (directPath != null && result.OutputStatus == RecordingOutputStatus.Missing &&
+                (failure == RecordingFailure.Transient || process.ExitCode == -138))
+                return result with
+                {
+                    Failure = RecordingFailure.Transient,
+                    OutputStatus = RecordingOutputStatus.ExecutionFailed,
+                    Message = "영상 서버와의 연결이 끊겼거나 응답 시간이 초과됐습니다. 잠시 후 다시 시도하세요."
+                };
             if (failure == RecordingFailure.Authentication && result.OutputPath is null &&
                 (accountRequested || !string.IsNullOrWhiteSpace(request.Username)))
             {
@@ -283,9 +315,9 @@ public sealed class SoopRecordingService : IDisposable
                 {
                     Failure = failure,
                     OutputStatus = RecordingOutputStatus.AuthenticationRequired,
-                    Message = accountRequested
+                    Message = loginError ?? (string.IsNullOrWhiteSpace(request.Username)
                         ? "성인 인증이나 구독이 필요한 방송일 수 있어요. 이 방송을 볼 수 있는 SOOP 계정으로 로그인해 주세요."
-                        : "SOOP 로그인에 실패했어요. 계정 정보와 방송 시청 권한을 확인해 주세요."
+                        : "SOOP에서 방송 접근을 허용하지 않았어요. 해당 계정의 성인 인증과 구독 등 시청 권한을 확인해 주세요.")
                 };
             }
             return result with { Failure = failure };
@@ -304,6 +336,13 @@ public sealed class SoopRecordingService : IDisposable
             process.Dispose();
         }
     }
+
+    internal static RecordingResult ExplorerLoginRequired(int code) =>
+        new(RecordingCompletion.Failed, code,
+            "왼쪽 SOOP 탐색에서 로그인한 뒤 이 방송을 시청할 수 있는지 확인하고 다시 시도하세요.")
+        {
+            Failure = RecordingFailure.Authentication, OutputStatus = RecordingOutputStatus.AuthenticationRequired
+        };
 
     private static void KillTree(Process process)
     {

@@ -121,7 +121,10 @@
                         Margin="0,12,0,0"
                         Style="{StaticResource Card.Surface}">
                     <StackPanel>
-                        <Grid>
+                        <CheckBox x:Name="ExplorerCheckBox" Content="왼쪽 탐색 프로필 사용 (네이버 로그인 포함)"
+                                  Style="{StaticResource CheckBox.Default}" Visibility="Collapsed" Margin="0,0,0,10"
+                                  Checked="SubscriberRecordingCheckBox_Changed" Unchecked="SubscriberRecordingCheckBox_Changed" />
+                        <Grid x:Name="DirectLogin">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="12" />
@@ -136,7 +139,7 @@
                                 <PasswordBox x:Name="PasswordBox" Style="{StaticResource PasswordBox.Default}" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="시청 화면과 별도로 로그인합니다. 비밀번호는 저장하지 않습니다."
+                        <TextBlock x:Name="LoginHint" Text="직접 로그인할 때는 SOOP 계정을 입력하세요. 비밀번호는 저장하지 않습니다."
                                    TextWrapping="Wrap"
                                    Margin="0,8,0,0"
                                    Style="{StaticResource Dialog.HelperText}" />

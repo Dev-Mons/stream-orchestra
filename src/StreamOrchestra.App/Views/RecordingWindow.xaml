@@ -544,6 +544,7 @@
                                     <Button Content="폴더 열기" Click="HistoryFolder_Click" Style="{StaticResource Button.Default}" />
                                     <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanManage}">
                                         <Button Content="파일 재검사" Click="RecheckHistory_Click" Margin="8,0" Style="{StaticResource Button.Default}"
+                                                IsEnabled="{Binding CanRecheck}"
                                                 ToolTip="파일 크기와 영상 트랙, 재생 시간을 확인합니다." />
                                         <Button Content="이력 삭제" Click="RemoveHistory_Click" Style="{StaticResource Button.DangerGhost}" />
                                     </StackPanel>

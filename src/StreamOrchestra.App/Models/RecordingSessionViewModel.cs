@@ -177,6 +177,7 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         RecordingSessionState.Failed => _outputStatus switch
         {
             RecordingOutputStatus.AuthenticationRequired => "인증 필요",
+            RecordingOutputStatus.Protected => "DRM 보호 · 녹화 불가",
             RecordingOutputStatus.Missing => "파일 없음",
             RecordingOutputStatus.Empty => "0바이트",
             RecordingOutputStatus.Partial => "부분 저장",
@@ -227,6 +228,7 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         _ when CanStop => "녹화 중지",
         _ when SchedulePaused => RequiresCredentials ? "인증 후 재개" : "예약 재개",
         _ when HasSchedule => "예약 취소",
+        _ when _outputStatus == RecordingOutputStatus.Protected => "다시 시도",
         _ when RequiresCredentials => "인증 후 녹화",
         _ => "녹화 시작",
     };
@@ -239,7 +241,8 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         string outputFolder,
         string? username = null,
         string? password = null,
-        string? scheduledStream = null)
+        string? scheduledStream = null,
+        Func<RecordingRequest, CancellationToken, Task<Uri>>? explorer = null)
     {
         ThrowIfDisposed();
         if (IsActive)
@@ -263,9 +266,14 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         {
             OutputFolder = outputFolder,
             StartedAt = _startedAt,
-            Username = string.IsNullOrWhiteSpace(username) ? _request.Username : username.Trim(),
+            Username = string.IsNullOrWhiteSpace(username) ? null : username.Trim(),
             Password = null
         };
+        if (scheduledStream == null && _request.Username == null && RequiresCredentials != (explorer != null))
+        {
+            RequiresCredentials = explorer != null;
+            OnPropertyChanged(nameof(RequiresCredentials));
+        }
         OnPropertyChanged(nameof(Request));
         OnPropertyChanged(nameof(OutputFolder));
         ElapsedText = "00:00:00";
@@ -289,14 +297,38 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
                 if (current == _recordingService && IsActive)
                     LatestTechnicalMessage = Redact(line);
             });
+            var jobRequest = _request with { StreamUrl = scheduledStream ?? StreamUrl, Password = password,
+                Scheduled = scheduledStream != null };
+            var token = _cancellationTokenSource.Token;
+            var media = explorer == null ? null : await explorer(jobRequest, token);
+            token.ThrowIfCancellationRequested();
             result = await _recordingService.RecordJobAsync(
                 _jobId,
                 executablePath,
                 ffmpegExecutablePath,
-                _request with { StreamUrl = scheduledStream ?? StreamUrl, Password = password,
-                    Scheduled = scheduledStream != null },
+                jobRequest,
                 progress,
-                _cancellationTokenSource.Token);
+                token,
+                media);
+        }
+        catch (ProtectedBroadcastException)
+        {
+            result = RecordingResult.ProtectedBroadcast(-1);
+        }
+        catch (Exception ex) when (explorer != null)
+        {
+            var failure = RecordingFailurePolicy.Classify(ex);
+            var stopped = _cancellationTokenSource.IsCancellationRequested;
+            var message = stopped ? "연결 중에 녹화를 중지했습니다."
+                : ex is InvalidDataException ? "SOOP 라이브 방송 주소와 방송 중 여부를 확인해 주세요."
+                : "탐색 프로필로 방송에 연결하지 못했습니다. 잠시 후 다시 시도하세요.";
+            result = failure == RecordingFailure.Authentication && !stopped
+                ? SoopRecordingService.ExplorerLoginRequired(-1)
+                : new RecordingResult(stopped ? RecordingCompletion.Stopped : RecordingCompletion.Failed, -1, message)
+                {
+                    Failure = failure,
+                    OutputStatus = RecordingOutputStatus.ExecutionFailed
+                };
         }
         catch (Exception ex)
         {
@@ -328,6 +360,7 @@ public sealed partial class RecordingSessionViewModel : INotifyPropertyChanged, 
         FileSizeText = result.OutputStatus switch
         {
             RecordingOutputStatus.AuthenticationRequired => "녹화 시작 전",
+            RecordingOutputStatus.Protected => "저장 안 됨",
             RecordingOutputStatus.Missing => "파일 없음",
             RecordingOutputStatus.ExecutionFailed => "파일 확인 불가",
             RecordingOutputStatus.Unverified when result.Bytes == 0 => "파일 확인 불가",

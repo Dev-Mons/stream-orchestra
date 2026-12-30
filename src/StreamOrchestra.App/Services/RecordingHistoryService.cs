@@ -81,7 +81,8 @@ internal sealed class RecordingHistoryService
             RecordingOutputStatus.Verified => RecordingHistoryStatus.Completed,
             RecordingOutputStatus.Partial => RecordingHistoryStatus.Partial,
             RecordingOutputStatus.Missing => RecordingHistoryStatus.Missing,
-            RecordingOutputStatus.AuthenticationRequired => RecordingHistoryStatus.Failed,
+            RecordingOutputStatus.AuthenticationRequired or RecordingOutputStatus.Protected
+                or RecordingOutputStatus.ExecutionFailed => RecordingHistoryStatus.Failed,
             _ when result.ExitCode == -1 => RecordingHistoryStatus.Failed,
             _ => RecordingHistoryStatus.NeedsVerification
         };
@@ -91,7 +92,7 @@ internal sealed class RecordingHistoryService
             Status = status, Result = result, FinishedAt = end, Message = result.Message,
             OutputPath = result.OutputPath ?? entry.OutputPath, Bytes = needsInspection ? null : result.Bytes
         };
-        if (needsInspection)
+        if (needsInspection && result.OutputStatus != RecordingOutputStatus.Protected)
         {
             var found = Inspect(finished);
             if (found.Bytes.HasValue)
@@ -142,7 +143,7 @@ internal sealed class RecordingHistoryService
     public async Task RecheckAsync(RecordingHistoryEntry entry, Func<string?> findProbe,
         CancellationToken cancellationToken = default)
     {
-        if (entry.IsActive || !_items.Contains(entry)) return;
+        if (!entry.CanRecheck || !_items.Contains(entry)) return;
         var checkedEntry = Inspect(entry);
         if (checkedEntry.Bytes > 0)
         {

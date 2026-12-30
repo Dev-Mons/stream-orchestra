@@ -274,6 +274,128 @@ public sealed class RecordingScheduleWindowTests : IDisposable
             Assert.DoesNotContain(Secret, File.ReadAllText(Storage.CatalogFilePath));
         });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ManualLoginIsOnlySentToTheRecorder(bool login) =>
+        SessionProtectionTests.OnDispatcher(async () =>
+        {
+            CompileDownloader();
+            Storage.Save(new(_folder.FullName, [new("auth", Url + "/99", "sample", "live", "best",
+                null, true, "viewer", DateTimeOffset.Now)]));
+            var metadataLogins = 0;
+            var window = TestWindowHost.ShowHidden(new RecordingWindow(null, Storage, _folder.FullName,
+                _ => true, Tools, (_, request, _) =>
+                {
+                    if (request.Username != null || request.Password != null) metadataLogins++;
+                    return Task.FromResult(new SoopResolvedStreamMetadata("sample", "live", null));
+                }));
+            try
+            {
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var submit = window.Dispatcher.InvokeAsync(() =>
+                {
+                    var dialog = Assert.Single(window.OwnedWindows.OfType<RecordingCredentialsDialog>());
+                    try
+                    {
+                        dialog.PasswordBox.Password = Secret;
+                        Descendants<Button>(dialog).Single(b => b.IsVisible &&
+                            Equals(b.Content, login ? "녹화 시작" : "로그인 없이 녹화"))
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    finally { if (dialog.IsVisible) dialog.Close(); }
+                }, DispatcherPriority.ApplicationIdle);
+                Click(window, "인증 후 녹화");
+                await submit;
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (window.HasActiveRecordings) await Task.Delay(10, timeout.Token);
+                var result = Assert.Single(new RecordingHistoryService(_folder.FullName).Items).Result!;
+                Assert.Equal(login ? 1 : 3, result.ExitCode);
+                Assert.Equal(login, Assert.Single(Storage.Load("").Items).RequiresCredentials);
+                Assert.Equal(0, metadataLogins);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task ExplorerChoiceInAddDialogDoesNotUseTypedCredentials() =>
+        SessionProtectionTests.OnDispatcher(async () =>
+        {
+            var dialog = TestWindowHost.ShowHidden(new AddRecordingDialog(Url + "/99", _folder.FullName, true));
+            try
+            {
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                dialog.SubscriberRecordingCheckBox.IsChecked = true;
+                dialog.UsernameTextBox.Text = "old";
+                dialog.PasswordBox.Password = Secret;
+                dialog.ExplorerCheckBox.IsChecked = true;
+                Assert.True(dialog.UseExplorer);
+                Assert.False(dialog.DirectLogin.IsVisible);
+                Assert.Null(dialog.ReadInput(_clock.GetUtcNow()));
+                Assert.Null(dialog.Username);
+                Assert.Null(dialog.Password);
+                Assert.Empty(dialog.PasswordBox.Password);
+                dialog.StartMode.SelectedIndex = 2;
+                Assert.False(dialog.UseExplorer);
+            }
+            finally { dialog.Close(); }
+        });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ExplorerLoginUsesOnlySelectedProfileAndRejectsWithoutFallback(bool scheduled) =>
+        SessionProtectionTests.OnDispatcher(async () =>
+        {
+            CompileDownloader();
+            var path = _folder.FullName;
+            Storage.Save(new(path, [new RecordingCatalogItem("auth", scheduled ? Url : Url + "/99",
+                "sample", "live", "best", null, true, "previous", DateTimeOffset.Now)
+                { Schedule = scheduled ? new(null, null, 10, path) : null }]));
+            RecordingRequest? sent = null;
+            var window = TestWindowHost.ShowHidden(new RecordingWindow(null, Storage, path, _ => true, Tools,
+                clock: _clock, lookup: (_, _) => Task.FromResult<string?>(Url + "/99"))
+            {
+                ExplorerStream = (request, _) =>
+                {
+                    sent = request;
+                    throw new HttpRequestException(Secret, null, System.Net.HttpStatusCode.Forbidden);
+                }
+            });
+            try
+            {
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var submit = window.Dispatcher.InvokeAsync(() =>
+                {
+                    var dialog = Assert.Single(window.OwnedWindows.OfType<RecordingCredentialsDialog>());
+                    try
+                    {
+                        dialog.PasswordBox.Password = Secret;
+                        Descendants<Button>(dialog).Single(b => b.IsVisible && Equals(b.Content, "왼쪽 탐색 프로필로 녹화"))
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    finally { if (dialog.IsVisible) dialog.Close(); }
+                }, DispatcherPriority.ApplicationIdle);
+                Click(window, scheduled ? "인증 후 재개" : "인증 후 녹화");
+                await submit;
+                if (scheduled) await window.CheckSchedulesAsync();
+                Assert.NotNull(sent);
+                Assert.Equal(Url + "/99", sent.StreamUrl);
+                Assert.Null(sent.Username);
+                Assert.Null(sent.Password);
+                var session = Assert.IsType<RecordingSessionViewModel>(window.RecordingListBox.SelectedItem);
+                Assert.True(session.RequiresCredentials);
+                Assert.Equal(scheduled, session.SchedulePaused);
+                Assert.Contains("왼쪽 SOOP 탐색", session.Activities[0].Message);
+                Assert.Equal(RecordingOutputStatus.AuthenticationRequired,
+                    Assert.Single(new RecordingHistoryService(path).Items).Result!.OutputStatus);
+                Assert.False(File.Exists(Path.Combine(path, "attempt")));
+                foreach (var file in _folder.GetFiles("*.json"))
+                    Assert.DoesNotContain(Secret, File.ReadAllText(file.FullName));
+            }
+            finally { window.Close(); }
+        });
+
     [Fact]
     public Task ToolDisconnectThenAuthenticationErrorPausesWithoutMoreLaunches() =>
         SessionProtectionTests.OnDispatcher(async () =>
